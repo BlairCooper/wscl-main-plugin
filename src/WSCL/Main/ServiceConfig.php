@@ -181,7 +181,7 @@ class ServiceConfig
                 ->constructor(bgProcess: \DI\get(MailerLiteBgProcess::class)),
             ScholarshipsCronJob::class => \DI\autowire(ScholarshipsCronJob::class),
             OAuthFactory::class => \DI\autowire()
-                ->constructor(jsonCfgFile: 'resources/main-site-integeraion-462c87fba166.json'),
+                ->constructor(jsonCfgFile: 'main-site-integeraion-462c87fba166.json'),
 
             SgSecurityHelper::class => \DI\autowire(),
 

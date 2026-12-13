@@ -25,7 +25,7 @@ class OAuthFactory
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger
     ) {
-        $this->serviceAccountKeyPath = $pluginInfo->getPath() . $jsonCfgFile;
+        $this->serviceAccountKeyPath = ABSPATH . '../' . $jsonCfgFile;
 
         if (!file_exists($this->serviceAccountKeyPath)) {
             throw new \RuntimeException(sprintf('Path to Google service account JSON file in not valid: %s', $this->serviceAccountKeyPath));
