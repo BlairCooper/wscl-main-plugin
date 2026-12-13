@@ -1,13 +1,17 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\MailerLite\BgTasks;
 
+use JsonMapper\Handler\PropertyMapper;
 use JsonMapper\JsonMapperBuilder;
 use JsonMapper\JsonMapperFactory;
 use JsonMapper\JsonMapperInterface;
-use JsonMapper\Handler\PropertyMapper;
 use League\Csv\Reader;
 use League\Csv\Statement;
+use Psr\Log\LoggerInterface;
+use RCS\Traits\SerializeAsArrayTrait;
+use RCS\WP\BgProcess\BgProcessInterface;
+use RCS\WP\BgProcess\BgTaskInterface;
 use WSCL\Main\CcnBikes\CcnClient;
 use WSCL\Main\CcnBikes\Csv\AthleteMembershipRcd;
 use WSCL\Main\CcnBikes\Csv\CoachMembershipRcd;
@@ -17,6 +21,7 @@ use WSCL\Main\CcnBikes\Entity\MembershipOrgConfig;
 use WSCL\Main\CcnBikes\Entity\MembershipOrgReportData;
 use WSCL\Main\CcnBikes\Entity\ReportStartResponse;
 use WSCL\Main\CcnBikes\Entity\ReportType;
+use WSCL\Main\CcnBikes\Enums\MembershipReportStatus;
 use WSCL\Main\CcnBikes\Enums\ReportStateEnum;
 use WSCL\Main\CcnBikes\Json\CcnFactoryRegistry;
 use WSCL\Main\MailerLite\Cron\MailerLiteSyncState;
@@ -24,11 +29,6 @@ use WSCL\Main\MailerLite\Entity\CcnSubscriber;
 use WSCL\Main\MailerLite\Entity\Subscriber;
 use WSCL\Main\MailerLite\Entity\SubscriberField;
 use WSCL\Main\MailerLite\Enums\FieldType;
-use WSCL\Main\CcnBikes\Enums\MembershipReportStatus;
-use Psr\Log\LoggerInterface;
-use RCS\WP\BgProcess\BgProcessInterface;
-use RCS\WP\BgProcess\BgTaskInterface;
-use RCS\Traits\SerializeAsArrayTrait;
 
 class FetchCcnSubscribersTask implements BgTaskInterface
 {
@@ -78,7 +78,7 @@ class FetchCcnSubscribersTask implements BgTaskInterface
      * {@inheritDoc}
      * @see \RCS\WP\BgProcess\BgTaskInterface::run()
      */
-    public function run(BgProcessInterface $bgProcess, LoggerInterface $logger, array $params) : bool
+    public function run(BgProcessInterface $bgProcess, LoggerInterface $logger, array $params): bool
     {
         /** @var CcnClient */
         $ccnClient = $params[CcnClient::class];
@@ -134,7 +134,7 @@ class FetchCcnSubscribersTask implements BgTaskInterface
                 $logger->warning(
                     'Unexpected state in task for {org}, marking task complete',
                     array('org' => $this->orgId)
-                    );
+                );
                 $taskComplete = true;
                 break;
         }
@@ -216,7 +216,7 @@ class FetchCcnSubscribersTask implements BgTaskInterface
                             'orgId' => $this->orgId,
                             'rpt' => var_export($reportData, true)
                         ]
-                        );
+                    );
                     $this->state = FetchSubsStates::SUBTASK_FAILED;
                 }
             } else {
@@ -224,9 +224,10 @@ class FetchCcnSubscribersTask implements BgTaskInterface
                 $this->state = FetchSubsStates::SUBTASK_FAILED;
             }
         } else {
-            if (0 != $this->reportWaitTime &&
+            if (
+                0 != $this->reportWaitTime &&
                 $this->reportWaitTime > $this->reportStartTime + self::REPORT_TIMEOUT_PERIOD
-                ) {
+            ) {
                 $this->state = FetchSubsStates::SUBTASK_FAILED;
             }
         }
@@ -299,10 +300,10 @@ class FetchCcnSubscribersTask implements BgTaskInterface
 
                     $sub->addField(
                         new SubscriberField(Subscriber::LAST_NAME, FieldType::TEXT, $athlete->getParent1LastName())
-                        );
+                    );
                     $sub->addField(
                         new SubscriberField(Subscriber::PHONE, FieldType::TEXT, $athlete->getParent1Phone())
-                        );
+                    );
                     $sub->addField(new SubscriberField(Subscriber::ADDRESS, FieldType::TEXT, $athlete->getAddress()));
                     $sub->addField(new SubscriberField(Subscriber::CITY, FieldType::TEXT, $athlete->getCity()));
                     $sub->addField(new SubscriberField(Subscriber::STATE, FieldType::TEXT, $athlete->getState()));
@@ -320,10 +321,10 @@ class FetchCcnSubscribersTask implements BgTaskInterface
 
                     $sub->addField(
                         new SubscriberField(Subscriber::LAST_NAME, FieldType::TEXT, $athlete->getParent2LastName())
-                        );
+                    );
                     $sub->addField(
                         new SubscriberField(Subscriber::PHONE, FieldType::TEXT, $athlete->getParent2Phone())
-                        );
+                    );
                     $sub->addField(new SubscriberField(Subscriber::ADDRESS, FieldType::TEXT, $athlete->getAddress()));
                     $sub->addField(new SubscriberField(Subscriber::CITY, FieldType::TEXT, $athlete->getCity()));
                     $sub->addField(new SubscriberField(Subscriber::STATE, FieldType::TEXT, $athlete->getState()));
@@ -353,10 +354,10 @@ class FetchCcnSubscribersTask implements BgTaskInterface
         $coaches = $this->loadMembershipFile($this->transientReportValue, CoachMembershipRcd::class);
 
         foreach ($coaches as $coach) {
-            if (MembershipReportStatus::INCOMPLETE != $coach->getStatus() &&
+            if (
+                MembershipReportStatus::INCOMPLETE != $coach->getStatus() &&
                 !empty($coach->getEmail())
-                )
-            {
+            ) {
                 /** @var CcnSubscriber */
                 $sub = $this->memberToSubscriber($coach, "Coaches");
                 $sub->addField(new SubscriberField(Subscriber::COACH, FieldType::TEXT, "1"));
@@ -382,7 +383,7 @@ class FetchCcnSubscribersTask implements BgTaskInterface
 
         // Create our own builder so we can include a PropertyMapper with additional class factories
         $builder = JsonMapperBuilder::new()
-        ->withPropertyMapper(new PropertyMapper(CcnFactoryRegistry::withPhpClassesAdded(true)));
+            ->withPropertyMapper(new PropertyMapper(CcnFactoryRegistry::withPhpClassesAdded(true)));
 
         /** @var JsonMapperInterface The JsonMapper to use in mapping JSON to objects */
         $mapper = (new JsonMapperFactory($builder))->bestFit();
@@ -395,8 +396,9 @@ class FetchCcnSubscribersTask implements BgTaskInterface
         if (!empty($header)) {
             $header = $this->remapHeaders($header, $clazz::getColumnPropertyMap());
 
-            $resultSet = Statement::create()
-                ->where(array('WSCL\Main\CcnBikes\Csv\RecordFilter', 'leagueCsvFilter'))
+            $stmt = new Statement();
+            $resultSet = $stmt
+                ->where([\WSCL\Main\CcnBikes\Csv\RecordFilter::class, 'leagueCsvFilter'])
                 ->process($reader);
 
             $records = $resultSet->getRecords($header);
@@ -426,9 +428,9 @@ class FetchCcnSubscribersTask implements BgTaskInterface
         $header = $this->fixDuplicates($header);
 
         return array_map(
-            fn ($field) => $mapping[$field] ?? $field,
+            fn($field) => $mapping[$field] ?? $field,
             $header
-            );
+        );
     }
 
     /**

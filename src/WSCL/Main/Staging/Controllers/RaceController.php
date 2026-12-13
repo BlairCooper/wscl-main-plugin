@@ -1,5 +1,5 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
 use JsonMapper\JsonMapperInterface;
@@ -8,15 +8,15 @@ use JsonMapper\ValueObjects\PropertyMap;
 use JsonMapper\Wrapper\ObjectWrapper;
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
-use WSCL\Main\WsclMainOptionsInterface;
 use WSCL\Main\Staging\Models\Race;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class RaceController extends StagingRestController
 {
     private const RACE_NOT_FOUND = 'Race Not Found';
 
     private const RACES_ROUTE = '/events/(?P<eventId>[\d]+)/races';
-    private const RACE_ROUTE  = self::RACES_ROUTE.'/(?P<raceId>[\d]+)';
+    private const RACE_ROUTE = self::RACES_ROUTE . '/(?P<raceId>[\d]+)';
 
     private int $nextRaceId = 1;
 
@@ -26,43 +26,29 @@ class RaceController extends StagingRestController
         string $apiRoute,
         WsclMainOptionsInterface $options,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
 
-        $this->mapper->unshift(new FinalCallback(
-            function (
-                \stdClass $json,
-                ObjectWrapper $objWrapper,
-                PropertyMap $propMap,
-                JsonMapperInterface $mapper)
-            {
-                if ($objWrapper->getObject() instanceof Race) {
-                    /** @var Race */
-                    $race = $objWrapper->getObject();
-                    if (null === $race->getId() || $race->getId() <= 0) {
-                        $race->setId($this->nextRaceId++);
+        $this->mapper->unshift(
+            new FinalCallback(
+                function (\stdClass $json, ObjectWrapper $objWrapper, PropertyMap $propMap, JsonMapperInterface $mapper) {
+                    if ($objWrapper->getObject() instanceof Race) {
+                        /** @var Race */
+                        $race = $objWrapper->getObject();
+                        if (null === $race->getId() || $race->getId() <= 0) {
+                            $race->setId($this->nextRaceId++);
+                        }
                     }
-                }
-            },
-            false
+                },
+                false
             )
         );
-    }
 
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
-
-        $this->addEndpoint(self::RACES_ROUTE, $this, 'getRaces', 'GET');
-        $this->addEndpoint(self::RACES_ROUTE, $this, 'createRace', 'POST');
-        $this->addEndpoint(self::RACE_ROUTE, $this, 'getRace', 'GET');
-        $this->addEndpoint(self::RACE_ROUTE, $this, 'updateRace', 'PUT');
-        $this->addEndpoint(self::RACE_ROUTE, $this, 'deleteRace', 'DELETE');
+        $this->addEndpoint(self::RACES_ROUTE, [$this, 'getRaces'], 'GET');
+        $this->addEndpoint(self::RACES_ROUTE, [$this, 'createRace'], 'POST');
+        $this->addEndpoint(self::RACE_ROUTE, [$this, 'getRace'], 'GET');
+        $this->addEndpoint(self::RACE_ROUTE, [$this, 'updateRace'], 'PUT');
+        $this->addEndpoint(self::RACE_ROUTE, [$this, 'deleteRace'], 'DELETE');
     }
 
 
@@ -112,13 +98,13 @@ class RaceController extends StagingRestController
         $eventId = intval($request['eventId']);
         $raceId = intval($request['raceId']);
 
-        list ($post, $event) = $this->fetchPostAndEvent($eventId);
+        list($post, $event) = $this->fetchPostAndEvent($eventId);
         if (null != $post) {
             $race = $event->getRace($raceId);
             if (null !== $race) {
                 $result = $race;
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
@@ -139,7 +125,7 @@ class RaceController extends StagingRestController
         $result = false;
         $eventId = intval($request['eventId']);
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Race */
         $race = new Race();
@@ -154,7 +140,7 @@ class RaceController extends StagingRestController
                 if (wp_update_post($post) == $eventId) {
                     $result = $race;
                 } else {
-                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create race', array ('status' => 400));
+                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create race', array('status' => 400));
                 }
             } else {
                 $result = new \WP_Error(self::DATA_ERROR, 'race already exists', array('status' => 400));
@@ -179,7 +165,7 @@ class RaceController extends StagingRestController
         $eventId = intval($request['eventId']);
         $raceId = intval($request['raceId']);
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Race */
         $race = new Race();
@@ -194,10 +180,10 @@ class RaceController extends StagingRestController
                 if (wp_update_post($post) == $eventId) {
                     $result = $race;
                 } else {
-                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create category', array ('status' => 400));
+                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create category', array('status' => 400));
                 }
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
@@ -229,10 +215,10 @@ class RaceController extends StagingRestController
                 if (wp_update_post($post) == $eventId) {
                     $result = $race;
                 } else {
-                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create category', array ('status' => 400));
+                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to create category', array('status' => 400));
                 }
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::RACE_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));

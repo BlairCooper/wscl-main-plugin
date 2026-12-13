@@ -1,16 +1,17 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\MailerLite;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\RequestOptions;
-use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\UriTemplate\UriTemplate;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
 use RCS\Json\JsonClientTrait;
 use RCS\WP\WpMail\WpMailWrapper;
+use WSCL\Main\CachedCookieJar;
 use WSCL\Main\MailerLite\Entity\Field;
 use WSCL\Main\MailerLite\Entity\Group;
 use WSCL\Main\MailerLite\Entity\Subscriber;
@@ -18,7 +19,6 @@ use WSCL\Main\MailerLite\Enums\SubscriberType;
 use WSCL\Main\MailerLite\Filter\MailerLiteAuthenticateFilter;
 use WSCL\Main\MailerLite\Filter\MailerLiteThrottleFilter;
 use WSCL\Main\MailerLite\Json\MailerLiteFactoryRegistry;
-use WSCL\Main\CachedCookieJar;
 
 class MailerLiteClient
 {
@@ -38,8 +38,7 @@ class MailerLiteClient
         private MailerLiteOptionsInterface $options,
         CacheInterface $cache,
         LoggerInterface $logger
-        )
-    {
+    ) {
         $this->initJsonClientTrait($cache, self::CACHE_TTL, MailerLiteFactoryRegistry::withPhpClassesAdded(true));
 
         $this->logger = $logger;
@@ -47,28 +46,29 @@ class MailerLiteClient
         $this->client = self::getHttpClient(
             $options->getMailerLiteApiKey(),
             $cache
-//             ,Middleware::log(
+            //             ,Middleware::log(
 //                 $this->logger,
 //                 new MessageFormatter(MessageFormatter::DEBUG),
 //                 'debug'
 //                 )
-            );
+        );
     }
 
-    private static function getHttpClient(string $authKey, ?CacheInterface $cache = null, callable $logMiddleware = null): Client
+    private static function getHttpClient(string $authKey, ?CacheInterface $cache = null, ?callable $logMiddleware = null): Client
     {
         $cookieJar = is_null($cache) ? new CookieJar() : new CachedCookieJar($cache, 'MailerLiteCacheKey');
 
         $stack = HandlerStack::create();
 
-        $client = new Client([
-            'base_uri' => self::REST_URI,
-            'handler' => $stack,
-            RequestOptions::VERIFY => true,
-            RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::COOKIES => $cookieJar,
-            RequestOptions::HEADERS => [
-                'User-Agent' => 'washgintonleague.org/Washington Student Cycling League'
+        $client = new Client(
+            [
+                'base_uri' => self::REST_URI,
+                'handler' => $stack,
+                RequestOptions::VERIFY => true,
+                RequestOptions::HTTP_ERRORS => false,
+                RequestOptions::COOKIES => $cookieJar,
+                RequestOptions::HEADERS => [
+                    'User-Agent' => 'washgintonleague.org/Washington Student Cycling League'
                 ]
             ]
         );
@@ -105,24 +105,24 @@ class MailerLiteClient
         return $result;
     }
 
-//     public function hasValidApiKey(): bool
+    //     public function hasValidApiKey(): bool
 //     {
 //         $result = false;
 
-//         try {
+    //         try {
 //             $resp = $this->client->get('webooks');
 
-//             if (200 == $resp->getStatusCode()) {
+    //             if (200 == $resp->getStatusCode()) {
 //                 $json = json_decode((string) $resp->getBody());
 
-//                 if (isset($json->webhooks)) {
+    //                 if (isset($json->webhooks)) {
 //                     $result = true;
 //                 }
 //             }
 //         } catch (\GuzzleHttp\Exception\ClientException $ce) {
 //         }
 
-//         return $result;
+    //         return $result;
 //     }
 
     /**
@@ -169,13 +169,13 @@ class MailerLiteClient
 
         $resp = $this->client->get(
             'subscribers',
-            array (
-                RequestOptions::QUERY => array (
+            array(
+                RequestOptions::QUERY => array(
                     self::OFFSET => $offset,
                     self::LIMIT => $limit
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var Subscriber[] */
@@ -198,12 +198,12 @@ class MailerLiteClient
 
         $resp = $this->client->get(
             'subscribers/search',
-            array (
-                RequestOptions::QUERY => array (
+            array(
+                RequestOptions::QUERY => array(
                     self::QUERY => $email
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** Subscriber[] */
@@ -222,47 +222,48 @@ class MailerLiteClient
         $resultSub = null;
 
         // Check for empty updates
-        if (null == $subscriber->getName() ||
+        if (
+            null == $subscriber->getName() ||
             null == $subscriber->getId() ||
             0 == strlen(trim($subscriber->getName())) ||
             0 == count($subscriber->getFields())
-            ) {
-                $resultSub = $subscriber;
-            } else {
-                $json = array();
-                $fields = array();
+        ) {
+            $resultSub = $subscriber;
+        } else {
+            $json = array();
+            $fields = array();
 
-                foreach ($subscriber->getFields() as $field) {
-                    $fields[$field->key] = $field->value;
-                }
-
-                $json['name'] = $subscriber->getName();
-                $json['fields'] = $fields;
-                $json['resend_autoresponders'] = false;
-
-                $resp = $this->client->put(
-                    UriTemplate::expand('subscribers/{id}', array('id' => $subscriber->getId())),
-                    array(
-                        RequestOptions::JSON => $json
-                    )
-                    );
-
-                if (200 != $resp->getStatusCode()) {
-                    $this->logger->error(
-                        'Unable to update subscriber ({first} {last} / {email}) in MailerLite: {err}',
-                        array (
-                            'first' => $subscriber->getName(),
-                            'last' => $subscriber->getLastName() ?? 'nln',
-                            'email' => $subscriber->getEmail() ?? 'nea',
-                            'err' => (string)$resp->getBody()
-                            )
-                        );
-                } else {
-                    $resultSub = $this->processJsonResponse((string) $resp->getBody(), new Subscriber());
-                }
+            foreach ($subscriber->getFields() as $field) {
+                $fields[$field->key] = $field->value;
             }
 
-            return $resultSub;
+            $json['name'] = $subscriber->getName();
+            $json['fields'] = $fields;
+            $json['resend_autoresponders'] = false;
+
+            $resp = $this->client->put(
+                UriTemplate::expand('subscribers/{id}', array('id' => $subscriber->getId())),
+                array(
+                    RequestOptions::JSON => $json
+                )
+            );
+
+            if (200 != $resp->getStatusCode()) {
+                $this->logger->error(
+                    'Unable to update subscriber ({first} {last} / {email}) in MailerLite: {err}',
+                    array(
+                        'first' => $subscriber->getName(),
+                        'last' => $subscriber->getLastName() ?? 'nln',
+                        'email' => $subscriber->getEmail() ?? 'nea',
+                        'err' => (string) $resp->getBody()
+                    )
+                );
+            } else {
+                $resultSub = $this->processJsonResponse((string) $resp->getBody(), new Subscriber());
+            }
+        }
+
+        return $resultSub;
     }
 
 
@@ -294,7 +295,7 @@ class MailerLiteClient
             array(
                 RequestOptions::JSON => $json
             )
-            );
+        );
 
         if (200 == $resp->getStatusCode()) {
             $result = $this->processJsonResponse((string) $resp->getBody(), new Subscriber());
@@ -304,8 +305,8 @@ class MailerLiteClient
                 $subscriber->getName(),
                 $subscriber->getLastName(),
                 $subscriber->getEmail(),
-                (string)$resp->getBody()
-                );
+                (string) $resp->getBody()
+            );
             $this->logger->error($msg);
 
             (new WpMailWrapper($this->logger))
@@ -338,13 +339,13 @@ class MailerLiteClient
 
         $resp = $this->client->get(
             'groups',
-            array (
-                RequestOptions::QUERY => array (
+            array(
+                RequestOptions::QUERY => array(
                     self::OFFSET => $offset,
                     self::LIMIT => $limit
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var Group[] */
@@ -370,10 +371,10 @@ class MailerLiteClient
 
         $resp = $this->client->post(
             'groups/search',
-            array (
+            array(
                 RequestOptions::JSON => $json
-                )
-            );
+            )
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** Group[] */
@@ -408,13 +409,13 @@ class MailerLiteClient
 
         $resp = $this->client->get(
             UriTemplate::expand('groups/{groupId}/subscribers', array('groupId' => $groupId)),
-            array (
-                RequestOptions::QUERY => array (
+            array(
+                RequestOptions::QUERY => array(
                     self::OFFSET => $offset,
                     self::LIMIT => $limit
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var Subscriber[] */
@@ -438,22 +439,22 @@ class MailerLiteClient
                     'subId' => $subscriber->getId()
                 )
             ),
-            array (
+            array(
                 RequestOptions::JSON => $json
             )
-            );
+        );
 
         if (200 != $resp->getStatusCode()) {
             $this->logger->error(
                 'Unable to add subscriber ({first} {last} / {email}) to group ({groupName}) in MailerLite: {err}',
-                array (
+                array(
                     'first' => $subscriber->getName(),
                     'last' => $subscriber->getLastName(),
                     'email' => $subscriber->getEmail(),
                     'groupName' => $groupName,
-                    'err' => (string)$resp->getBody()
+                    'err' => (string) $resp->getBody()
                 )
-                );
+            );
         } else {
             $resultSub = $this->processJsonResponse((string) $resp->getBody(), new Subscriber());
         }
@@ -484,20 +485,20 @@ class MailerLiteClient
                 array(
                     'groupId' => $groupId
                 )
-                ),
-            array (
+            ),
+            array(
                 RequestOptions::JSON => $json
             )
-            );
+        );
 
         if (200 != $resp->getStatusCode()) {
             $this->logger->error(
                 'Unable to add assign subscribers to group ({groupId}) in MailerLite: {err}',
-                array (
+                array(
                     'groupId' => $groupId,
-                    'err' => (string)$resp->getBody()
+                    'err' => (string) $resp->getBody()
                 )
-                );
+            );
         }
     }
 
@@ -515,10 +516,10 @@ class MailerLiteClient
 
         $resp = $this->client->post(
             'fields',
-            array (
+            array(
                 RequestOptions::JSON => $field
-                )
-            );
+            )
+        );
 
         if ($resp->getStatusCode() == 201) {
             /** @var Field */
@@ -541,10 +542,10 @@ class MailerLiteClient
 
         $resp = $this->client->post(
             'groups',
-            array (
+            array(
                 RequestOptions::JSON => $group
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 201) {
             /** @var Group */

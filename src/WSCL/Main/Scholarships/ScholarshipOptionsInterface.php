@@ -1,10 +1,8 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Scholarships;
 
-use RCS\WP\PluginOptionsInterface;
-
-interface ScholarshipOptionsInterface extends PluginOptionsInterface
+interface ScholarshipOptionsInterface
 {
     public function getFallSeasonFee(): ?int;
     public function getFallSeasonMinimum(): ?int;

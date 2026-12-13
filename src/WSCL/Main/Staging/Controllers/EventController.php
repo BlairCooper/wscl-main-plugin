@@ -1,28 +1,32 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
-use WSCL\Main\Staging\StagingHelper;
+use Psr\Log\LoggerInterface;
+use RCS\WP\PluginInfoInterface;
 use WSCL\Main\Staging\Models\Event;
+use WSCL\Main\Staging\StagingHelper;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class EventController extends StagingRestController
 {
     private const PLURAL_ROUTE = '/events';
-    private const SINGULAR_ROUTE = self::PLURAL_ROUTE.'/(?P<eventId>[\d]+)';
+    private const SINGULAR_ROUTE = self::PLURAL_ROUTE . '/(?P<eventId>[\d]+)';
 
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
+    public function __construct(
+        PluginInfoInterface $pluginInfo,
+        int $apiVersion,
+        string $apiRoute,
+        WsclMainOptionsInterface $options,
+        LoggerInterface $logger
+    ) {
+        parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
 
-        $this->addEndpoint(self::PLURAL_ROUTE, $this, 'getEvents', 'GET');
-        $this->addEndpoint(self::PLURAL_ROUTE, $this, 'createEvent', 'POST');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'getEvent', 'GET');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'updateEvent', 'PUT');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'deleteEvent', 'DELETE');
+        $this->addEndpoint(self::PLURAL_ROUTE, [$this, 'getEvents'], 'GET');
+        $this->addEndpoint(self::PLURAL_ROUTE, [$this, 'createEvent'], 'POST');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'getEvent'], 'GET');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'updateEvent'], 'PUT');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'deleteEvent'], 'DELETE');
     }
 
     /**
@@ -57,9 +61,9 @@ class EventController extends StagingRestController
         $posts = get_posts($postQuery);
 
         $eventArray = array_map(
-            fn (\WP_Post $post) => $this->mapper->mapObjectFromString($post->post_content, new Event()),
+            fn(\WP_Post $post) => $this->mapper->mapObjectFromString($post->post_content, new Event()),
             $posts
-            );
+        );
 
         return rest_ensure_response($eventArray);
     }
@@ -97,7 +101,7 @@ class EventController extends StagingRestController
     {
         $result = false;
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Event */
         $event = new Event();
@@ -110,50 +114,51 @@ class EventController extends StagingRestController
             'no_found_rows' => true
         ]);
 
-        if ((null !== $event->getId() && -1 !== $event->getId()) ||
+        if (
+            (null !== $event->getId() && -1 !== $event->getId()) ||
             $query->have_posts()
-            ) {
-                $result = new \WP_Error(
-                    self::DATA_ERROR,
-                    'Cannot create an event that already exists',
-                    array ('status' => 400)
-                    );
-            } else {
-                $postArray = array();
+        ) {
+            $result = new \WP_Error(
+                self::DATA_ERROR,
+                'Cannot create an event that already exists',
+                array('status' => 400)
+            );
+        } else {
+            $postArray = array();
 
-                $postArray['post_status']   = 'publish';
-                $postArray['post_type']     = StagingHelper::CUSTOM_POST_TYPE;
-                $postArray['post_name']     = $event->getName();
-                $postArray['post_title']    = $event->getName();
-                $postArray['post_content']  = 'temporary content';
+            $postArray['post_status'] = 'publish';
+            $postArray['post_type'] = StagingHelper::CUSTOM_POST_TYPE;
+            $postArray['post_name'] = $event->getName();
+            $postArray['post_title'] = $event->getName();
+            $postArray['post_content'] = 'temporary content';
 
-                // Insert the post into the database
-                $postId = wp_insert_post($postArray);
+            // Insert the post into the database
+            $postId = wp_insert_post($postArray);
 
-                $event->setId($postId);
+            $event->setId($postId);
 
-                // Ensure that any races times have the same date as the event
-                foreach ($event->getRaces() as $race) {
-                    $race->syncWithEventDate($event->date);
-                }
-
-                $postArray['ID'] = $postId;
-                $postArray['post_content']  = json_encode($event);
-
-                if ($postId != wp_update_post($postArray)) {
-                    wp_delete_post($postId);
-
-                    $result = new \WP_Error(
-                        self::INTERNAL_ERROR,
-                        'Unable to save event(update)',
-                        array ('status' => 400)
-                        );
-                } else {
-                    $result = $event;
-                }
+            // Ensure that any races times have the same date as the event
+            foreach ($event->getRaces() as $race) {
+                $race->syncWithEventDate($event->date);
             }
 
-            return rest_ensure_response($result);
+            $postArray['ID'] = $postId;
+            $postArray['post_content'] = json_encode($event);
+
+            if ($postId != wp_update_post($postArray)) {
+                wp_delete_post($postId);
+
+                $result = new \WP_Error(
+                    self::INTERNAL_ERROR,
+                    'Unable to save event(update)',
+                    array('status' => 400)
+                );
+            } else {
+                $result = $event;
+            }
+        }
+
+        return rest_ensure_response($result);
     }
 
     /**
@@ -168,7 +173,7 @@ class EventController extends StagingRestController
         $result = false;
 
         $eventId = intval($request['eventId']);
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Event */
         $event = new Event();
@@ -180,7 +185,7 @@ class EventController extends StagingRestController
         }
 
         if (null === $event->getId() || $eventId != $event->getId()) {
-            $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array ('status' => 404));
+            $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
         } else {
             $post = $this->fetchEventPost($eventId);
 
@@ -191,7 +196,7 @@ class EventController extends StagingRestController
                 if ($eventId === wp_update_post($post->to_array())) {   /** @phpstan-ignore argument.type */
                     $result = $event;
                 } else {
-                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to update event', array ('status' => 400));
+                    $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to update event', array('status' => 400));
                 }
             } else {
                 $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
@@ -220,8 +225,8 @@ class EventController extends StagingRestController
 
             if (null !== $deletedPost && false !== $deletedPost) {
                 $result = $event;
-            }else {
-                $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to delete event', array ('status' => 400));
+            } else {
+                $result = new \WP_Error(self::INTERNAL_ERROR, 'Unable to delete event', array('status' => 400));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));

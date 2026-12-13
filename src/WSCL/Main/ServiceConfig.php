@@ -1,33 +1,35 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
 use RCS\Cache\DataCache;
-use RCS\WP\PluginInfo;
-use RCS\WP\PluginInfoInterface;
-use RCS\WP\PluginLogger;
-use RCS\WP\PluginOptionsInterface;
-use RCS\WP\ShortcodeProxy;
 use RCS\WP\BgProcess\BgProcess;
 use RCS\WP\BgProcess\BgProcessInterface;
 use RCS\WP\Database\DatabaseUpdater;
 use RCS\WP\Database\DatabaseUpdatesInterface;
+use RCS\WP\PluginInfo;
+use RCS\WP\PluginInfoInterface;
+use RCS\WP\PluginLogger;
+use RCS\WP\RealtimeOptions;
+use RCS\WP\ShortcodeProxy;
+use WSCL\Main\CcnBikes\BgTasks\CcnBikesBgProcess;
 use WSCL\Main\CcnBikes\CcnBikesOptionsInterface;
 use WSCL\Main\CcnBikes\CcnClient;
-use WSCL\Main\MailerLite\MailerLiteClient;
-use WSCL\Main\MailerLite\MailerLiteOptionsInterface;
+use WSCL\Main\Google\OAuthFactory;
 use WSCL\Main\MailerLite\Cron\MailerLiteBgProcess;
 use WSCL\Main\MailerLite\Cron\MailerLiteCronJob;
+use WSCL\Main\MailerLite\MailerLiteClient;
+use WSCL\Main\MailerLite\MailerLiteOptionsInterface;
 use WSCL\Main\Maps\TeamMapShortcode;
 use WSCL\Main\Maps\VenueMapShortcode;
 use WSCL\Main\Petitions\PetitionsHelper;
 use WSCL\Main\RaceResult\RaceResultClient;
+use WSCL\Main\Scholarships\Cron\ScholarshipsCronJob;
 use WSCL\Main\Scholarships\ScholarshipOptionsInterface;
 use WSCL\Main\Scholarships\ScholarshipOptionsTab;
 use WSCL\Main\Scholarships\ScholarshipsHelper;
-use WSCL\Main\Scholarships\Cron\ScholarshipsCronJob;
 use WSCL\Main\Scholarships\Shortcodes\ProgramBalanceShortcode;
 use WSCL\Main\Scholarships\Shortcodes\ProgramFeeShortcode;
 use WSCL\Main\Scholarships\Shortcodes\ProgramNameShortcode;
@@ -51,7 +53,6 @@ use WSCL\Main\Shortcodes\ResultsLinkButtonShortcode;
 use WSCL\Main\Shortcodes\ResultsPhotoLinkShortcode;
 use WSCL\Main\Shortcodes\ResultsRaceShortcode;
 use WSCL\Main\Shortcodes\ResultsTableShortcode;
-use WSCL\Main\Staging\StagingOptionsTab;
 use WSCL\Main\Staging\Controllers\AnalyzeEventController;
 use WSCL\Main\Staging\Controllers\CategoryController;
 use WSCL\Main\Staging\Controllers\EventController;
@@ -59,7 +60,7 @@ use WSCL\Main\Staging\Controllers\NameMapController;
 use WSCL\Main\Staging\Controllers\RaceController;
 use WSCL\Main\Staging\Controllers\RaceResultController;
 use WSCL\Main\Staging\Controllers\StagingController;
-use WSCL\Main\CcnBikes\BgTasks\CcnBikesBgProcess;
+use WSCL\Main\Staging\StagingOptionsTab;
 use WSCL\Main\Usac\UsacClient;
 
 class ServiceConfig
@@ -80,8 +81,7 @@ class ServiceConfig
 
             LoggerInterface::class => \DI\autowire(PluginLogger::class),
 
-            WsclMainOptionsInterface::class => \DI\factory([WsclMainOptions::class, 'init']),
-            PluginOptionsInterface::class => \DI\get(WsclMainOptionsInterface::class),
+            WsclMainOptionsInterface::class => \DI\get(WsclMainOptions::class),
             MailerLiteOptionsInterface::class => \DI\get(WsclMainOptionsInterface::class),
             ScholarshipOptionsInterface::class => \DI\get(WsclMainOptionsInterface::class),
             CcnBikesOptionsInterface::class => \DI\get(WsclMainOptionsInterface::class),
@@ -98,9 +98,9 @@ class ServiceConfig
                 \DI\autowire(ScholarshipOptionsTab::class)
             ],
 
-            /**
-             * Shortcodes
-             */
+                /**
+                 * Shortcodes
+                 */
             ShortcodeProxy::class => \DI\autowire(),
 
             DirectorEmailAliasShortcode::class => \DI\autowire(),
@@ -146,19 +146,27 @@ class ServiceConfig
                     ->constructor(apiVersion: 1, apiRoute: '/staging', rrClient: \DI\get(RaceResultClient::class)),
                 \DI\autowire(AnalyzeEventController::class)
                     ->constructor(apiVersion: 1, apiRoute: '/staging', rrClient: \DI\get(RaceResultClient::class)),
-                ],
+            ],
 
             WsclMainAdminSettings::class => \DI\autowire()
                 ->constructor(tabs: \DI\get(self::SETTINGS_TABS)),
 
-//             MailerLiteHelper::class => function (ContainerInterface $container) {
-//                 return MailerLiteHelper::init(
-//                     $container->get(LoggerInterface::class)
-//                 );
-//             },
-
             DatabaseUpdatesInterface::class => \DI\autowire(DatabaseUpdates::class),
-            DatabaseUpdater::class => \DI\autowire(),
+
+            DatabaseBgProcess::class => \DI\autowire(),
+
+            RealtimeOptions::class => \DI\autowire()
+                ->constructor(
+                    'wscl_main_realtime_options',
+                    [
+                        DatabaseUpdater::DATABASE_VERSION
+                    ]
+                ),
+
+            DatabaseUpdater::class => \DI\autowire()
+                ->constructorParameter('options', \DI\get(RealtimeOptions::class))
+                ->constructorParameter('bgProcess', \DI\get(DatabaseBgProcess::class)),
+
 
             PetitionsHelper::class => \DI\autowire(),
 
@@ -172,8 +180,11 @@ class ServiceConfig
             MailerLiteCronJob::class => \DI\autowire()
                 ->constructor(bgProcess: \DI\get(MailerLiteBgProcess::class)),
             ScholarshipsCronJob::class => \DI\autowire(ScholarshipsCronJob::class),
+            OAuthFactory::class => \DI\autowire()
+                ->constructor(jsonCfgFile: 'resources/main-site-integeraion-462c87fba166.json'),
 
             SgSecurityHelper::class => \DI\autowire(),
+
         ];
     }
 }

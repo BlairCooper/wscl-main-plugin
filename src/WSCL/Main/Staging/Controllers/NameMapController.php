@@ -1,9 +1,12 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
+use Psr\Log\LoggerInterface;
+use RCS\WP\PluginInfoInterface;
 use WSCL\Main\Staging\Models\NameMap;
 use WSCL\Main\Staging\Models\NameMapEntry;
+use WSCL\Main\WsclMainOptionsInterface;
 
 /**
  * REST API Controller for managing the map of names.
@@ -20,19 +23,24 @@ class NameMapController extends StagingRestController
     private const MAPPING_NOT_FOUND = 'Name mapping not found';
 
     private const PLURAL_ROUTE = '/namemappings';
-    private const SINGULAR_ROUTE = self::PLURAL_ROUTE.'/(?P<entryId>[\d]+)';
-    private const TYPE_ROUTE = self::PLURAL_ROUTE.'/(?P<type>[A-Za-z0-9-_]+)';
+    private const SINGULAR_ROUTE = self::PLURAL_ROUTE . '/(?P<entryId>[\d]+)';
+    private const TYPE_ROUTE = self::PLURAL_ROUTE . '/(?P<type>[A-Za-z0-9-_]+)';
 
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
+    public function __construct(
+        PluginInfoInterface $pluginInfo,
+        int $apiVersion,
+        string $apiRoute,
+        WsclMainOptionsInterface $options,
+        LoggerInterface $logger
+    ) {
+        parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
 
-        $this->addEndpoint(self::PLURAL_ROUTE, $this, 'getMappings', 'GET');
-        $this->addEndpoint(self::PLURAL_ROUTE, $this, 'createMapping', 'POST');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'getMapping', 'GET');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'updateMapping', 'PUT');
-        $this->addEndpoint(self::SINGULAR_ROUTE, $this, 'deleteMapping', 'DELETE');
-        $this->addEndpoint(self::TYPE_ROUTE, $this, 'getMappingsByType', 'GET');
+        $this->addEndpoint(self::PLURAL_ROUTE, [$this, 'getMappings'], 'GET');
+        $this->addEndpoint(self::PLURAL_ROUTE, [$this, 'createMapping'], 'POST');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'getMapping'], 'GET');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'updateMapping'], 'PUT');
+        $this->addEndpoint(self::SINGULAR_ROUTE, [$this, 'deleteMapping'], 'DELETE');
+        $this->addEndpoint(self::TYPE_ROUTE, [$this, 'getMappingsByType'], 'GET');
     }
     /**
      *
@@ -106,7 +114,7 @@ class NameMapController extends StagingRestController
     {
         $result = false;
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var NameMapEntry */
         $mapping = $this->mapper->mapToClassFromString($jsonPayload, NameMapEntry::class);
@@ -120,8 +128,8 @@ class NameMapController extends StagingRestController
                 $result = new \WP_Error(
                     self::DATA_ERROR,
                     'Cannot create a mapping that already exists',
-                    array ('status' => 400)
-                    );
+                    array('status' => 400)
+                );
             } else {
                 $mapping->clearId();    // ensure the id is not set
                 $result = $map->add($mapping);
@@ -130,8 +138,8 @@ class NameMapController extends StagingRestController
             $result = new \WP_Error(
                 self::DATA_ERROR,
                 'Missing at least one of the required fields',
-                array ('status' => 400)
-                );
+                array('status' => 400)
+            );
 
         }
 
@@ -150,13 +158,13 @@ class NameMapController extends StagingRestController
         $result = false;
 
         $entryId = intval($request['entryId']);
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var NameMapEntry */
         $mapping = $this->mapper->mapToClassFromString($jsonPayload, NameMapEntry::class);
 
         if (null === $mapping->getId() || $entryId != $mapping->getId()) {
-            $result = new \WP_Error(self::NOT_FOUND, self::MAPPING_NOT_FOUND, array ('status' => 404));
+            $result = new \WP_Error(self::NOT_FOUND, self::MAPPING_NOT_FOUND, array('status' => 404));
         } else {
             $map = NameMap::getInstance();
 

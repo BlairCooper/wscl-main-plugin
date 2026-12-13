@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace WSCL\Main;
 
+use RCS\WP\WordPressPlugin;
+
 /**
  * Entry point of WSCL Main website customizations.
  *
@@ -20,12 +22,13 @@ defined('ABSPATH') || exit;
 
 const VENDOR_AUTOLOAD_PHP = '/vendor/autoload.php';
 
-if (file_exists(__DIR__.VENDOR_AUTOLOAD_PHP)) {
-    $vendorAutoload = __DIR__.VENDOR_AUTOLOAD_PHP;
+if (file_exists(__DIR__ . VENDOR_AUTOLOAD_PHP)) {
+    $vendorAutoload = __DIR__ . VENDOR_AUTOLOAD_PHP;
 } else {
-    $vendorAutoload = __DIR__.'/..'.VENDOR_AUTOLOAD_PHP;
+    $vendorAutoload = __DIR__ . '/..' . VENDOR_AUTOLOAD_PHP;
 }
 
 require_once($vendorAutoload);  // NOSONAR
 
-(new WsclMainPlugin())->init(__FILE__);
+WordPressPlugin::kickstart(WsclMainPlugin::class, __FILE__);
+

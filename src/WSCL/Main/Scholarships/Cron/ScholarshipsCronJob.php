@@ -13,8 +13,7 @@ class ScholarshipsCronJob extends CronJob
     public function __construct(
         private CcnClient $ccnClient,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($logger);
 
         $this->initializeCronJob('WsclScholarshipDailyCron', 'daily');
@@ -37,12 +36,12 @@ class ScholarshipsCronJob extends CronJob
                 $couponResp,
                 Formidable::getFieldId(ScholarshipsHelper::FLD_COACH_COUPON_USED),
                 Formidable::getFieldId(ScholarshipsHelper::FLD_COACH_COUPON_CODE)
-                );
+            );
             $this->processEntries(
                 $couponResp,
                 Formidable::getFieldId(ScholarshipsHelper::FLD_STUDENT_COUPON_USED),
                 Formidable::getFieldId(ScholarshipsHelper::FLD_STUDENT_COUPON_CODE)
-                );
+            );
         } else {
             $this->logger->error('CCN Client did not return any coupons');
         }

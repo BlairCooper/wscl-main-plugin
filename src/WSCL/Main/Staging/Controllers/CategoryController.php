@@ -1,5 +1,5 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
 use JsonMapper\JsonMapperInterface;
@@ -8,8 +8,8 @@ use JsonMapper\ValueObjects\PropertyMap;
 use JsonMapper\Wrapper\ObjectWrapper;
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
-use WSCL\Main\WsclMainOptionsInterface;
 use WSCL\Main\Staging\Models\Category;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class CategoryController extends StagingRestController
 {
@@ -18,7 +18,7 @@ class CategoryController extends StagingRestController
 
 
     private const CATEGORIES_ROUTE = '/events/(?P<eventId>[\d]+)/categories';
-    private const CATEGORY_ROUTE = self::CATEGORIES_ROUTE.'/(?P<catId>[\d]+)';
+    private const CATEGORY_ROUTE = self::CATEGORIES_ROUTE . '/(?P<catId>[\d]+)';
 
     private int $nextCatId = 1;
 
@@ -28,44 +28,33 @@ class CategoryController extends StagingRestController
         string $apiRoute,
         WsclMainOptionsInterface $options,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
 
-        $this->mapper->unshift(new FinalCallback(
-            function (
-                \stdClass $json,            // NOSONAR - ignore unused parameter
-                ObjectWrapper $objWrapper,
-                PropertyMap $propMap,       // NOSONAR - ignore unused parameter
-                JsonMapperInterface $mapper // NOSONAR - ignore unused parameter
-                ) {
-                if ($objWrapper->getObject() instanceof Category) {
-                    /** @var Category */
-                    $category = $objWrapper->getObject();
-                    if (null === $category->getId() || $category->getId() <= 0) {
-                        $category->setId($this->nextCatId++);
+        $this->mapper->unshift(
+            new FinalCallback(
+                function (\stdClass $json,            // NOSONAR - ignore unused parameter
+                        ObjectWrapper $objWrapper, PropertyMap $propMap,       // NOSONAR - ignore unused parameter
+                        JsonMapperInterface $mapper // NOSONAR - ignore unused parameter
+                    ) {
+                    if ($objWrapper->getObject() instanceof Category) {
+                        /** @var Category */
+                        $category = $objWrapper->getObject();
+                        if (null === $category->getId() || $category->getId() <= 0) {
+                            $category->setId($this->nextCatId++);
+                        }
                     }
-                }
 
-            },
-            false
+                },
+                false
             )
         );
-    }
 
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
-
-        $this->addEndpoint(self::CATEGORIES_ROUTE, $this, 'getCategories', 'GET');
-        $this->addEndpoint(self::CATEGORIES_ROUTE, $this, 'createCategory', 'POST');
-        $this->addEndpoint(self::CATEGORY_ROUTE, $this, 'getCategory', 'GET');
-        $this->addEndpoint(self::CATEGORY_ROUTE, $this, 'updateCategory', 'PUT');
-        $this->addEndpoint(self::CATEGORY_ROUTE, $this, 'deleteCategory', 'DELETE');
+        $this->addEndpoint(self::CATEGORIES_ROUTE, [$this, 'getCategories'], 'GET');
+        $this->addEndpoint(self::CATEGORIES_ROUTE, [$this, 'createCategory'], 'POST');
+        $this->addEndpoint(self::CATEGORY_ROUTE, [$this, 'getCategory'], 'GET');
+        $this->addEndpoint(self::CATEGORY_ROUTE, [$this, 'updateCategory'], 'PUT');
+        $this->addEndpoint(self::CATEGORY_ROUTE, [$this, 'deleteCategory'], 'DELETE');
     }
 
 
@@ -115,13 +104,13 @@ class CategoryController extends StagingRestController
         $eventId = intval($request['eventId']);
         $catId = intval($request['catId']);
 
-        list ($post, $event) = $this->fetchPostAndEvent($eventId);
+        list($post, $event) = $this->fetchPostAndEvent($eventId);
         if (null != $post) {
             $category = $event->getCategory($catId);
             if (null !== $category) {
                 $result = $category;
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
@@ -142,13 +131,13 @@ class CategoryController extends StagingRestController
         $result = false;
         $eventId = intval($request['eventId']);
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Category */
         $category = new Category();
         $this->mapper->mapObjectFromString($jsonPayload, $category);
 
-        list ($post, $event) = $this->fetchPostAndEvent($eventId);
+        list($post, $event) = $this->fetchPostAndEvent($eventId);
 
         if (null !== $post) {
             if ($event->addCategory($category)) {
@@ -160,8 +149,8 @@ class CategoryController extends StagingRestController
                     $result = new \WP_Error(
                         self::INTERNAL_ERROR,
                         self::UNABLE_TO_CREATE_CATEGORY,
-                        array ('status' => 400)
-                        );
+                        array('status' => 400)
+                    );
                 }
             } else {
                 $result = new \WP_Error(self::DATA_ERROR, 'Category already exists', array('status' => 400));
@@ -186,13 +175,13 @@ class CategoryController extends StagingRestController
         $eventId = intval($request['eventId']);
         $catId = intval($request['catId']);
 
-        $jsonPayload = (string)$request->get_body();
+        $jsonPayload = (string) $request->get_body();
 
         /** @var Category */
         $category = new Category();
         $this->mapper->mapObjectFromString($jsonPayload, $category);
 
-        list ($post, $event) = $this->fetchPostAndEvent($eventId);
+        list($post, $event) = $this->fetchPostAndEvent($eventId);
         if (null != $post) {
             if ($event->updateCategory($catId, $category)) {
 
@@ -203,11 +192,11 @@ class CategoryController extends StagingRestController
                     $result = new \WP_Error(
                         self::INTERNAL_ERROR,
                         self::UNABLE_TO_CREATE_CATEGORY,
-                        array ('status' => 400)
-                        );
+                        array('status' => 400)
+                    );
                 }
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
@@ -243,11 +232,11 @@ class CategoryController extends StagingRestController
                     $result = new \WP_Error(
                         self::INTERNAL_ERROR,
                         self::UNABLE_TO_CREATE_CATEGORY,
-                        array ('status' => 400)
-                        );
+                        array('status' => 400)
+                    );
                 }
             } else {
-                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array ('status' => 404));
+                $result = new \WP_Error(self::NOT_FOUND, self::CATEGORY_NOT_FOUND, array('status' => 404));
             }
         } else {
             $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));

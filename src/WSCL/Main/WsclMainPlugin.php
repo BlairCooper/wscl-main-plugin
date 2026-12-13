@@ -1,13 +1,18 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
-use DI\ContainerBuilder;
+use Psr\Container\ContainerInterface;
 use RCS\Logging\ErrorLogInterceptor;
-use RCS\WP\PluginInfo;
-use RCS\WP\Database\DatabaseUpdater;
+use RCS\WP\ShortcodeProxy;
+use RCS\WP\WordPressPlugin;
+use WSCL\Main\Google\OAuthRefreshCronJob;
 use WSCL\Main\MailerLite\Cron\MailerLiteCronJob;
+use WSCL\Main\Maps\TeamMapShortcode;
+use WSCL\Main\Maps\VenueMapShortcode;
+use WSCL\Main\Petitions\PetitionsHelper;
 use WSCL\Main\Scholarships\Cron\ScholarshipsCronJob;
+use WSCL\Main\Scholarships\ScholarshipsHelper;
 use WSCL\Main\Scholarships\Shortcodes\ProgramBalanceShortcode;
 use WSCL\Main\Scholarships\Shortcodes\ProgramFeeShortcode;
 use WSCL\Main\Scholarships\Shortcodes\ProgramNameShortcode;
@@ -31,48 +36,77 @@ use WSCL\Main\Shortcodes\ResultsLinkButtonShortcode;
 use WSCL\Main\Shortcodes\ResultsPhotoLinkShortcode;
 use WSCL\Main\Shortcodes\ResultsRaceShortcode;
 use WSCL\Main\Shortcodes\ResultsTableShortcode;
-use WSCL\Main\Petitions\PetitionsHelper;
-use RCS\WP\ShortcodeProxy;
-use WSCL\Main\Maps\TeamMapShortcode;
-use WSCL\Main\Maps\VenueMapShortcode;
-use WSCL\Main\Scholarships\ScholarshipsHelper;
 
-class WsclMainPlugin
+class WsclMainPlugin extends WordPressPlugin
 {
     private WsclMainOptionsInterface $options;
 
-    public function init(string $entryPointFile): void
+    /**
+     * 
+     * {@inheritDoc}
+     */
+    protected function onConstruct(): void
     {
+        new ErrorLogInterceptor([
+            E_USER_NOTICE => [
+                '_load_textdomain_just_in_time'
+            ]
+        ]);
+
         // Enable conditional menus - do this immediately as using a hook will be too late
         add_theme_support('avia_conditionals_for_mega_menu');
+    }
+
+    /**
+     * 
+     * {@inheritDoc}
+     */
+    protected function getDefinitions(): array
+    {
+        return ServiceConfig::getDefinitions();
+    }
+
+    /**
+     * Setup any actions/filter/etc.
+     *
+     * This function runs during object construction.
+     *
+     * {@inheritDoc}
+     */
+    protected function initialize(ContainerInterface $container): void
+    {
+        if (defined('ABSPATH')) { // Wrap in case we get invoked via unit testing
+            require_once ABSPATH . '/wp-admin/includes/plugin.php';
+        }
+
+        $this->initializeContainer($container);
 
         add_action(
             'init',
-            function () use ($entryPointFile) {
-                $this->initializeContainer($entryPointFile);
+            function () {
 
                 wp_register_script('wscl_js_urls', false);
                 wp_enqueue_script('wscl_js_urls');
                 wp_add_inline_script(
                     'wscl_js_urls',
-                    'const wscl_ajax_url="'.admin_url('admin-ajax.php').'"; const wscl_json_url="'.get_home_url().'/wp-json/";'
-                    );
+                    'const wscl_ajax_url="' . admin_url('admin-ajax.php') . '"; const wscl_json_url="' . get_home_url() . '/wp-json/";'
+                );
             }
-            );
+        );
 
         add_filter(
             'wp_mail_from',
             function (string $fromEmail) {
                 return $this->options->getSiteEmailAddress();
             }
-            );
+        );
 
         add_filter(
             'wp_mail_from_name',
             function (string $fromName) {
                 return $this->options->getSiteEmailName();
             }
-            );
+        );
 
         add_filter('wp_is_application_passwords_available', '__return_true');
 
@@ -84,87 +118,75 @@ class WsclMainPlugin
             },
             10,
             3
-            );
+        );
     }
 
-    private static function getCompiledContainerPath(string $entryPointFile): string
-    {
-        return (new PluginInfo($entryPointFile))->getPath();
-    }
-
-    private function initializeContainer(string $entryPointFile): void
+    /**
+     * 
+     * @param ContainerInterface $container
+     * 
+     * @return void
+     */
+    private function initializeContainer(ContainerInterface $container): void
     {
         if (!function_exists('get_home_path')) {
             require_once ABSPATH . 'wp-admin/includes/file.php';
         }
 
-        $containerBuilder = new ContainerBuilder();
-        $containerBuilder->addDefinitions(ServiceConfig::getDefinitions());
-
-        if (!file_exists(get_home_path() . 'wp-config-local.php')) {
-            $containerBuilder->enableCompilation(self::getCompiledContainerPath($entryPointFile));
-        }
-
-        $container = $containerBuilder->build();
-
-        $container->set(ServiceConfig::PLUGIN_ENTRYPOINT, $entryPointFile);
-
-        new ErrorLogInterceptor([                               // NOSONAR - not useless instantiation
-            E_USER_NOTICE => ['_load_textdomain_just_in_time']
+        $this->loadContainerClasses(
+            $container,
+            [
+                ScholarshipsHelper::class,
+                MailerLiteCronJob::class,
+                ScholarshipsCronJob::class,
+                ServiceConfig::STAGING_REST_CONTROLLERS,
+                PetitionsHelper::class,
+                SgSecurityHelper::class
             ]
         );
 
-        /** @var DatabaseUpdater */
-        $dbUpdater = $container->get(DatabaseUpdater::class);
-        $dbUpdater->privUpgradeDatabase();
-
-        $container->get(ScholarshipsHelper::class);
-
-        $container->get(MailerLiteCronJob::class);
-        $container->get(ScholarshipsCronJob::class);
-
-        $container->get(ServiceConfig::STAGING_REST_CONTROLLERS);
-
-        $container->get(PetitionsHelper::class);
-        $container->get(SgSecurityHelper::class);
-
-
         if (is_admin()) {
-            $container->get(WsclMainAdminSettings::class);
+            $this->loadContainerClasses(
+                $container,
+                [
+                    WsclMainAdminSettings::class
+                ]
+            );
         }
 
         $this->options = $container->get(WsclMainOptionsInterface::class);
 
         /** @var ShortcodeProxy $scProxy */
         $scProxy = $container->get(ShortcodeProxy::class);
-        $scProxy->addShortcodes([
-            DirectorEmailAliasShortcode::class,
-            DirectorFirstNameShortcode::class,
-            DirectorFullNameShortcode::class,
-            InsertJotFormShortcode::class,
-            PetitionApprovalShortcode::class,
-            PetitionInfoTableShortcode::class,
-            PostExcerptShortcode::class,
-            PostTitleShortcode::class,
-            RaceParticipantsCategoriesShortcode::class,
-            RaceResultRegistrationShortcode::class,
-            ResultsDetailsRaceDateShortcode::class,
-            ResultsDetailsRaceNameShortcode::class,
-            ResultsDetailsRaceNumberShortcode::class,
-            ResultsDetailsRaceResultsShortcode::class,
-            ResultsDetailsRaceTitleShortcode::class,
-            ResultsEntryShortcode::class,
-            ResultsLinkButtonShortcode::class,
-            ResultsPhotoLinkShortcode::class,
-            ResultsRaceShortcode::class,
-            ResultsTableShortcode::class,
+        $scProxy->addShortcodes(
+            [
+                DirectorEmailAliasShortcode::class,
+                DirectorFirstNameShortcode::class,
+                DirectorFullNameShortcode::class,
+                InsertJotFormShortcode::class,
+                PetitionApprovalShortcode::class,
+                PetitionInfoTableShortcode::class,
+                PostExcerptShortcode::class,
+                PostTitleShortcode::class,
+                RaceParticipantsCategoriesShortcode::class,
+                RaceResultRegistrationShortcode::class,
+                ResultsDetailsRaceDateShortcode::class,
+                ResultsDetailsRaceNameShortcode::class,
+                ResultsDetailsRaceNumberShortcode::class,
+                ResultsDetailsRaceResultsShortcode::class,
+                ResultsDetailsRaceTitleShortcode::class,
+                ResultsEntryShortcode::class,
+                ResultsLinkButtonShortcode::class,
+                ResultsPhotoLinkShortcode::class,
+                ResultsRaceShortcode::class,
+                ResultsTableShortcode::class,
 
-            TeamMapShortcode::class,
-            VenueMapShortcode::class,
+                TeamMapShortcode::class,
+                VenueMapShortcode::class,
 
-            ProgramBalanceShortcode::class,
-            ProgramFeeShortcode::class,
-            ProgramNameShortcode::class
+                ProgramBalanceShortcode::class,
+                ProgramFeeShortcode::class,
+                ProgramNameShortcode::class
             ]
         );
     }

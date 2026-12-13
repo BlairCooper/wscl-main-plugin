@@ -1,18 +1,18 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
-use RCS\WP\Settings\AdminSettings;
-use RCS\WP\Settings\AdminSettingsTab;
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
+use RCS\WP\Settings\AdminSettings;
+use RCS\WP\Settings\AdminSettingsTab;
 
 
 class WsclMainAdminSettings extends AdminSettings
 {
-    const OPTIONS_PAGE_TITLE = 'WSCL Customization Settings';
-    const OPTIONS_MENU_TITLE = 'WSCL Customizations';
-    const OPTIONS_PAGE_SLUG  = 'WSCLSiteOptions';
+    private const OPTIONS_PAGE_TITLE = 'WSCL Customization Settings';
+    private const OPTIONS_MENU_TITLE = 'WSCL Customizations';
+    private const OPTIONS_PAGE_SLUG = 'WSCLSiteOptions';
 
     /**
      * Initialize the class and set its properties.
@@ -25,16 +25,14 @@ class WsclMainAdminSettings extends AdminSettings
         PluginInfoInterface $pluginInfo,
         LoggerInterface $logger,
         array $tabs
-        ) {
+    ) {
         parent::__construct(
             $pluginInfo,
-            $tabs,
             self::OPTIONS_PAGE_TITLE,
             self::OPTIONS_PAGE_SLUG,
             self::OPTIONS_MENU_TITLE,
+            $tabs,
             $logger
-            );
-
-        $this->initializeInstance();
+        );
     }
 }

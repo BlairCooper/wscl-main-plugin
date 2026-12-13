@@ -1,7 +1,8 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
+use DateInterval;
 use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\Cookie\SetCookie;
 use Psr\SimpleCache\CacheInterface;
@@ -13,12 +14,11 @@ use Psr\SimpleCache\CacheInterface;
 class CachedCookieJar extends CookieJar
 {
     public function __construct(
-        private CacheInterface $cache,
-        private string $cacheKey,
-        private int $cacheTTL = 600,
+        private readonly CacheInterface $cache,
+        private readonly string $cacheKey,
+        private int|null|DateInterval $cacheTTL = 600,
         private bool $storeSessionCookies = false
-        )
-    {
+    ) {
         parent::__construct();
 
         $this->load();

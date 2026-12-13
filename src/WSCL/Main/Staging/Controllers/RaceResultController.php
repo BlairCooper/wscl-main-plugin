@@ -1,26 +1,26 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
 use WSCL\Main\EventSeason;
-use WSCL\Main\WsclMainOptionsInterface;
-use WSCL\Main\RaceResult\RaceResultClient;
 use WSCL\Main\RaceResult\Entity\Event;
 use WSCL\Main\RaceResult\Entity\EventSettings;
+use WSCL\Main\RaceResult\RaceResultClient;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class RaceResultController extends StagingRestController
 {
     private const RACE_RESULT_ROUTE = '/raceresult';
 
-    private const EVENTS_ROUTE = self::RACE_RESULT_ROUTE.'/events';
-    private const EVENTS_BY_YEAR_ROUTE = self::EVENTS_ROUTE.'/year/(?P<year>[\d]+)';
-    private const EVENTS_BY_SEASON_ROUTE = self::EVENTS_ROUTE.'/season/(?P<season>[A-Z]+)';
-    private const EVENTS_BY_EVENT_ROUTE = self::EVENTS_ROUTE.'/event/(?P<eventId>[\d]+)';
-    private const EVENT_SETTINGS = self::RACE_RESULT_ROUTE.'/event/(?P<eventId>[\d]+)';
-    private const SEASON_POINTS_ROUTE = self::RACE_RESULT_ROUTE.'/seasonPoints/(?P<eventId>[\d]+)';
-    private const RIDER_TIMING_DATA_ROUTE = self::RACE_RESULT_ROUTE.'/riderTimingData/(?P<eventId>[\d]+)';
+    private const EVENTS_ROUTE = self::RACE_RESULT_ROUTE . '/events';
+    private const EVENTS_BY_YEAR_ROUTE = self::EVENTS_ROUTE . '/year/(?P<year>[\d]+)';
+    private const EVENTS_BY_SEASON_ROUTE = self::EVENTS_ROUTE . '/season/(?P<season>[A-Z]+)';
+    private const EVENTS_BY_EVENT_ROUTE = self::EVENTS_ROUTE . '/event/(?P<eventId>[\d]+)';
+    private const EVENT_SETTINGS = self::RACE_RESULT_ROUTE . '/event/(?P<eventId>[\d]+)';
+    private const SEASON_POINTS_ROUTE = self::RACE_RESULT_ROUTE . '/seasonPoints/(?P<eventId>[\d]+)';
+    private const RIDER_TIMING_DATA_ROUTE = self::RACE_RESULT_ROUTE . '/riderTimingData/(?P<eventId>[\d]+)';
 
     public function __construct(
         PluginInfoInterface $pluginInfo,
@@ -29,26 +29,16 @@ class RaceResultController extends StagingRestController
         WsclMainOptionsInterface $options,
         private RaceResultClient $rrClient,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
-    }
 
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
-
-        $this->addEndpoint(self::EVENTS_ROUTE, $this, 'getEvents', 'GET');
-        $this->addEndpoint(self::EVENTS_BY_YEAR_ROUTE, $this, 'getEventsByYear', 'GET');
-        $this->addEndpoint(self::EVENTS_BY_SEASON_ROUTE, $this, 'getEventsBySeason', 'GET');
-        $this->addEndpoint(self::EVENTS_BY_EVENT_ROUTE, $this, 'getEventsByEvent', 'GET');
-        $this->addEndpoint(self::EVENT_SETTINGS, $this, 'getEventSettings', 'GET');
-        $this->addEndpoint(self::SEASON_POINTS_ROUTE, $this, 'getSeasonPoints', 'GET');
-        $this->addEndpoint(self::RIDER_TIMING_DATA_ROUTE, $this, 'getRiderTimingData', 'GET');
+        $this->addEndpoint(self::EVENTS_ROUTE, [$this, 'getEvents'], 'GET');
+        $this->addEndpoint(self::EVENTS_BY_YEAR_ROUTE, [$this, 'getEventsByYear'], 'GET');
+        $this->addEndpoint(self::EVENTS_BY_SEASON_ROUTE, [$this, 'getEventsBySeason'], 'GET');
+        $this->addEndpoint(self::EVENTS_BY_EVENT_ROUTE, [$this, 'getEventsByEvent'], 'GET');
+        $this->addEndpoint(self::EVENT_SETTINGS, [$this, 'getEventSettings'], 'GET');
+        $this->addEndpoint(self::SEASON_POINTS_ROUTE, [$this, 'getSeasonPoints'], 'GET');
+        $this->addEndpoint(self::RIDER_TIMING_DATA_ROUTE, [$this, 'getRiderTimingData'], 'GET');
     }
 
     /**

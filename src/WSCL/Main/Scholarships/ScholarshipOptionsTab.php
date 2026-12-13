@@ -1,5 +1,5 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Scholarships;
 
 use Psr\Log\LoggerInterface;
@@ -16,7 +16,7 @@ class ScholarshipOptionsTab extends AdminSettingsTab
     const OPTIONS_SECTION_SETTINGS_TITLE = 'Scholarship Settings';
 
     /** @var array<string, string> */
-    private static $fieldNameMap = array (
+    private static $fieldNameMap = array(
         WsclMainOptions::FA_FALL_FEE => 'Fall Registration Fee',
         WsclMainOptions::FA_FALL_MINIMUM => 'Fall Minimum Scholarship',
         WsclMainOptions::FA_SPRING_FEE => 'Spring Registration Fee',
@@ -25,8 +25,10 @@ class ScholarshipOptionsTab extends AdminSettingsTab
         WsclMainOptions::FA_COACH_FEE => 'Annual Coach Fee'
     );
 
-    public function __construct(PluginOptionsInterface $options, LoggerInterface $logger)
-    {
+    public function __construct(
+        WsclMainOptions $options,
+        LoggerInterface $logger
+    ) {
         parent::__construct(self::TAB_NAME, $options, $logger);
     }
 
@@ -38,9 +40,10 @@ class ScholarshipOptionsTab extends AdminSettingsTab
         add_settings_section(
             self::OPTIONS_SECTION_SETTINGS_ID,
             self::OPTIONS_SECTION_SETTINGS_TITLE,
-            function () { print '<hr>'; },
+            function () {
+                print '<hr>'; },
             $pageSlug
-            );
+        );
 
         add_settings_field(
             WsclMainOptions::FA_SPRING_FEE,
@@ -50,14 +53,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_SPRING_FEE,
                     'The fee for students to participate in the Spring Season.',
                     [
-                        'size'      => 3,
+                        'size' => 3,
                         'maxlength' => 3
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::FA_SPRING_MINIMUM,
@@ -67,14 +70,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_SPRING_MINIMUM,
                     'The minimum scholarship that would be awarded for the Spring Season. Generally, 20% of the full fee, rounded to the nearest $5.',
                     [
-                        'size'      => 3,
+                        'size' => 3,
                         'maxlength' => 3
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::FA_FALL_FEE,
@@ -84,14 +87,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_FALL_FEE,
                     'The fee for students to participate in the Fall Season.',
                     [
-                        'size'      => 3,
+                        'size' => 3,
                         'maxlength' => 3
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::FA_FALL_MINIMUM,
@@ -101,14 +104,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_FALL_MINIMUM,
                     'The minimum scholarship that would be awarded for the Fall Season. Generally, 20% of the full fee, rounded to the nearest $5.',
                     [
-                        'size'      => 3,
+                        'size' => 3,
                         'maxlength' => 3
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::FA_MINIMUM_SCORE,
@@ -118,14 +121,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_MINIMUM_SCORE,
                     'The minimum score to get a full scholarship.',
                     [
-                        'size'      => 2,
+                        'size' => 2,
                         'maxlength' => 2
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::FA_COACH_FEE,
@@ -135,14 +138,14 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                     WsclMainOptions::FA_COACH_FEE,
                     '',
                     [
-                        'size'      => 3,
+                        'size' => 3,
                         'maxlength' => 3
                     ]
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
     }
 
     /**
@@ -184,7 +187,8 @@ class ScholarshipOptionsTab extends AdminSettingsTab
                             $key,
                             $value,
                             intval($this->options->getValue(WsclMainOptions::FA_SPRING_FEE)),
-                            $pageSlug);
+                            $pageSlug
+                        );
                         break;
 
                     case WsclMainOptions::FA_MINIMUM_SCORE:

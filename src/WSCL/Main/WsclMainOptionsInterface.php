@@ -1,10 +1,10 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
 use RCS\WP\PluginOptionsInterface;
 
-interface WsclMainOptionsInterface extends PluginOptionsInterface
+interface WsclMainOptionsInterface
 {
     public function getSiteEmailName(): string;
     public function getSiteEmailAddress(): string;

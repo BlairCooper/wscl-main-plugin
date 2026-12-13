@@ -1,86 +1,79 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main;
 
-use RCS\WP\PluginOptions;
+use RCS\WP\WordPressOptions;
 use WSCL\Main\CcnBikes\CcnBikesOptionsInterface;
 use WSCL\Main\MailerLite\MailerLiteOptionsInterface;
 use WSCL\Main\Scholarships\ScholarshipOptionsInterface;
 
-class WsclMainOptions extends PluginOptions
-    implements WsclMainOptionsInterface, MailerLiteOptionsInterface, ScholarshipOptionsInterface, CcnBikesOptionsInterface
+class WsclMainOptions extends WordPressOptions implements WsclMainOptionsInterface, MailerLiteOptionsInterface, ScholarshipOptionsInterface, CcnBikesOptionsInterface
 {
-    const OPTIONS_NAME = 'wscl_site_options';
+    private const OPTIONS_NAME = 'wscl_site_options';
 
-    const SITE_EMAIL_NAME_KEY = 'siteEmailName';
-    const SITE_EMAIL_ADDRESS_KEY = 'siteEmailAddress';
-    const DEVELOPER_EMAIL_ADDRESS_KEY = 'devEmailAddress';
+    public const SITE_EMAIL_NAME_KEY = 'siteEmailName';
+    public const SITE_EMAIL_ADDRESS_KEY = 'siteEmailAddress';
+    public const DEVELOPER_EMAIL_ADDRESS_KEY = 'devEmailAddress';
 
-    const MAILERLITE_API_KEY = 'mailerLiteApiKey';
-    const GOOGLE_MAPS_API_KEY = 'googleMapsApiKey';
+    public const MAILERLITE_API_KEY = 'mailerLiteApiKey';
+    public const GOOGLE_MAPS_API_KEY = 'googleMapsApiKey';
 
-    const CCN_REST_API_URL_KEY = 'ccnRestApiUrl';
-    const CCN_USERNAME_KEY = 'ccnUsername';
-    const CCN_PASSWORD_KEY = 'ccnPassword';
+    public const CCN_REST_API_URL_KEY = 'ccnRestApiUrl';
+    public const CCN_USERNAME_KEY = 'ccnUsername';
+    public const CCN_PASSWORD_KEY = 'ccnPassword';
+    public const CCN_REPORT_MSG_PATTERN_KEY = 'ccnRptMsgPattern';
+    public const CCN_MFA_TOKEN_MSG_PATTERN_KEY = 'ccnMfaTokenMsgPattern';
 
-    const RACE_RESULT_ACCOUNT_KEY = 'rrAccountNumber';
-    const RACE_RESULT_USERNAME_KEY = 'rrUsername';
-    const RACE_RESULT_PASSWORD_KEY = 'rrPassword';
+    public const RACE_RESULT_ACCOUNT_KEY = 'rrAccountNumber';
+    public const RACE_RESULT_USERNAME_KEY = 'rrUsername';
+    public const RACE_RESULT_PASSWORD_KEY = 'rrPassword';
 
-    const PDF_SERVICE_URL_KEY = 'pdfServiceUrl';
+    public const PDF_SERVICE_URL_KEY = 'pdfServiceUrl';
 
     // FA => Financial Assistance
-    const FA_FALL_FEE = 'faFallFee';
-    const FA_FALL_MINIMUM = 'faFallMin';
-    const FA_SPRING_FEE = 'faSpringFee';
-    const FA_SPRING_MINIMUM = 'faSpringMin';
-    const FA_MINIMUM_SCORE = 'faMinimumScore';
-    const FA_COACH_FEE = 'faCoachFee';
+    public const FA_FALL_FEE = 'faFallFee';
+    public const FA_FALL_MINIMUM = 'faFallMin';
+    public const FA_SPRING_FEE = 'faSpringFee';
+    public const FA_SPRING_MINIMUM = 'faSpringMin';
+    public const FA_MINIMUM_SCORE = 'faMinimumScore';
+    public const FA_COACH_FEE = 'faCoachFee';
 
-    const DIRECTOR_FIRSTNAME = 'edFirstName';
-    const DIRECTOR_FULLNAME = 'edFullName';
-    const DIRECTOR_EMAIL_ALIAS = 'edEmailAlias';
+    public const DIRECTOR_FIRSTNAME = 'edFirstName';
+    public const DIRECTOR_FULLNAME = 'edFullName';
+    public const DIRECTOR_EMAIL_ALIAS = 'edEmailAlias';
 
-    /**
-     *
-     * @param mixed ...$args
-     * @return WsclMainOptions
-     */
-    public static function init(...$args): WsclMainOptions
+    public function __construct()
     {
-        return parent::init(...$args);
-    }
+        parent::__construct(
+            self::OPTIONS_NAME,
+            [
+                self::MAILERLITE_API_KEY,
+                self::GOOGLE_MAPS_API_KEY,
+                self::CCN_REST_API_URL_KEY,
+                self::CCN_USERNAME_KEY,
+                self::CCN_PASSWORD_KEY,
+                self::CCN_REPORT_MSG_PATTERN_KEY,
+                self::CCN_MFA_TOKEN_MSG_PATTERN_KEY,
+                self::PDF_SERVICE_URL_KEY,
+                self::RACE_RESULT_ACCOUNT_KEY,
+                self::RACE_RESULT_USERNAME_KEY,
+                self::RACE_RESULT_PASSWORD_KEY,
+                self::FA_FALL_FEE,
+                self::FA_FALL_MINIMUM,
+                self::FA_SPRING_FEE,
+                self::FA_SPRING_MINIMUM,
+                self::FA_MINIMUM_SCORE,
+                self::FA_COACH_FEE,
+                self::DIRECTOR_FIRSTNAME,
+                self::DIRECTOR_FULLNAME,
+                self::DIRECTOR_EMAIL_ALIAS,
+                self::SITE_EMAIL_NAME_KEY,
+                self::SITE_EMAIL_ADDRESS_KEY,
+                self::DEVELOPER_EMAIL_ADDRESS_KEY
+            ]
+        );
 
-    public function getOptionName(): string
-    {
-        return self::OPTIONS_NAME;
-    }
-
-    protected function getOptionKeys(): array
-    {
-        return [
-            self::MAILERLITE_API_KEY,
-            self::GOOGLE_MAPS_API_KEY,
-            self::CCN_REST_API_URL_KEY,
-            self::CCN_USERNAME_KEY,
-            self::CCN_PASSWORD_KEY,
-            self::PDF_SERVICE_URL_KEY,
-            self::RACE_RESULT_ACCOUNT_KEY,
-            self::RACE_RESULT_USERNAME_KEY,
-            self::RACE_RESULT_PASSWORD_KEY,
-            self::FA_FALL_FEE,
-            self::FA_FALL_MINIMUM,
-            self::FA_SPRING_FEE,
-            self::FA_SPRING_MINIMUM,
-            self::FA_MINIMUM_SCORE,
-            self::FA_COACH_FEE,
-            self::DIRECTOR_FIRSTNAME,
-            self::DIRECTOR_FULLNAME,
-            self::DIRECTOR_EMAIL_ALIAS,
-            self::SITE_EMAIL_NAME_KEY,
-            self::SITE_EMAIL_ADDRESS_KEY,
-            self::DEVELOPER_EMAIL_ADDRESS_KEY
-        ];
+        $this->initializeOptions();
     }
 
     /**
@@ -88,12 +81,18 @@ class WsclMainOptions extends PluginOptions
      *
      * @since    1.0.0
      */
-    protected function initializeInstance(): void
+    private function initializeOptions(): void
     {
-        parent::initializeInstance();
-
         if (empty($this->getCcnRestApiUrl())) {
-            $this->setValue(self::CCN_REST_API_URL_KEY, 'https://ccnbikes.com/en/rest/v2/');
+            $this->setValue(self::CCN_REST_API_URL_KEY, 'https://upliftercycling.com/en/rest/v2/');
+        }
+
+        if (empty($this->getCcnReportSubjectPattern())) {
+            $this->setValue(self::CCN_REPORT_MSG_PATTERN_KEY, '^Report Generated: .*');
+        }
+
+        if (empty($this->getCcnMfaSubjectPattern())) {
+            $this->setValue(self::CCN_MFA_TOKEN_MSG_PATTERN_KEY, '^Uplifter Cycling Login Code for .*');
         }
 
         if (empty($this->getPdfServiceUrl())) {
@@ -178,6 +177,16 @@ class WsclMainOptions extends PluginOptions
     public function getCcnPassword(): ?string
     {
         return $this->getValue(self::CCN_PASSWORD_KEY);
+    }
+
+    public function getCcnReportSubjectPattern(): ?string
+    {
+        return $this->getValue(self::CCN_REPORT_MSG_PATTERN_KEY);
+    }
+
+    public function getCcnMfaSubjectPattern(): ?string
+    {
+        return $this->getValue(self::CCN_MFA_TOKEN_MSG_PATTERN_KEY);
     }
 
     public function getPdfServiceUrl(): ?string

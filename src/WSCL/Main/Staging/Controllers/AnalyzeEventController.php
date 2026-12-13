@@ -1,21 +1,21 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
+use FilesystemIterator;
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
-use WSCL\Main\RaceAnalysis\RiderAnalyzer;
-use WSCL\Main\RaceAnalysis\TeamScoringAnalyzer;
-use WSCL\Main\RaceResult\RaceResultClient;
-use WSCL\Main\RaceResult\Entity\Event;
-use WSCL\Main\RaceResult\Entity\RiderTimingData;
-use WSCL\Main\Staging\Models\StagingLink;
-use WSCL\Main\RaceResult\Entity\TeamScoringData;
-use WSCL\Main\WsclMainOptionsInterface;
-use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use WSCL\Main\RaceAnalysis\RiderAnalyzer;
+use WSCL\Main\RaceAnalysis\TeamScoringAnalyzer;
+use WSCL\Main\RaceResult\Entity\Event;
+use WSCL\Main\RaceResult\Entity\RiderTimingData;
+use WSCL\Main\RaceResult\Entity\TeamScoringData;
+use WSCL\Main\RaceResult\RaceResultClient;
+use WSCL\Main\Staging\Models\StagingLink;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class AnalyzeEventController extends StagingRestController
 {
@@ -30,9 +30,12 @@ class AnalyzeEventController extends StagingRestController
         WsclMainOptionsInterface $options,
         private RaceResultClient $rrClient,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
+
+        $this->addEndpoint(self::EVENT_ROUTE . '/riders', [$this, 'analyzeRiders'], 'GET');
+        $this->addEndpoint(self::EVENT_ROUTE . '/teamScoring', [$this, 'analyzeTeamScoring'], 'GET');
+        $this->addEndpoint(self::REPORTS_ROUTE . '/riders', [$this, 'fetchRiderAnalysisResults'], 'GET');
     }
 
     /**
@@ -43,19 +46,6 @@ class AnalyzeEventController extends StagingRestController
     public function getItemRoute(): string
     {
         return self::ROUTE;
-    }
-
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
-
-        $this->addEndpoint(self::EVENT_ROUTE.'/riders', $this, 'analyzeRiders', 'GET');
-        $this->addEndpoint(self::EVENT_ROUTE.'/teamScoring', $this, 'analyzeTeamScoring', 'GET');
-        $this->addEndpoint(self::REPORTS_ROUTE.'/riders', $this, 'fetchRiderAnalysisResults', 'GET');
     }
 
     /**
@@ -94,30 +84,27 @@ class AnalyzeEventController extends StagingRestController
                             wp_upload_dir()['basedir'],
                             wp_upload_dir()['baseurl'],
                             $pdfFile
-                            ),
+                        ),
                         mime_content_type($pdfFile)
-                        );
+                    );
 
                     $result = new \WP_REST_Response($link);
-                }
-                else {
+                } else {
                     $result = new \WP_Error(
                         self::NOT_FOUND,
                         'Unable to retrieve timing statistics',
                         array('status' => 404)
-                        );
+                    );
                 }
-            }
-            else {
+            } else {
                 $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
             }
-        }
-        else {
+        } else {
             $result = new \WP_Error(
                 self::INTERNAL_ERROR,
                 'Unable to retrieve events from RaceResult',
                 array('status' => 400)
-                );
+            );
         }
 
         return rest_ensure_response($result);
@@ -159,30 +146,27 @@ class AnalyzeEventController extends StagingRestController
                             wp_upload_dir()['basedir'],
                             wp_upload_dir()['baseurl'],
                             $pdfFile
-                            ),
+                        ),
                         mime_content_type($pdfFile)
-                        );
+                    );
 
                     $result = new \WP_REST_Response($link);
-                }
-                else {
+                } else {
                     $result = new \WP_Error(
                         self::NOT_FOUND,
                         'Unable to retrieve timing statistics',
                         array('status' => 404)
-                        );
+                    );
                 }
-            }
-            else {
+            } else {
                 $result = new \WP_Error(self::NOT_FOUND, self::EVENT_NOT_FOUND, array('status' => 404));
             }
-        }
-        else {
+        } else {
             $result = new \WP_Error(
                 self::INTERNAL_ERROR,
                 'Unable to retrieve events from RaceResult',
                 array('status' => 400)
-                );
+            );
         }
 
         return rest_ensure_response($result);
@@ -208,16 +192,16 @@ class AnalyzeEventController extends StagingRestController
 
         $links = [];
 
-        foreach($outputFiles as $fileName => $pdfFile) {
+        foreach ($outputFiles as $fileName => $pdfFile) {
             $links[] = new StagingLink(
                 $fileName,
                 str_replace(
                     $wpUploadDir,
                     $wpUploadUrl,
                     $pdfFile
-                    ),
+                ),
                 mime_content_type($pdfFile)
-                );
+            );
         }
 
         $result = new \WP_REST_Response($links);

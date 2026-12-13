@@ -1,40 +1,44 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging;
 
+use Psr\Log\LoggerInterface;
 use RCS\PDF\PDFService;
 use RCS\WP\Settings\AdminSettingsTab;
+use RCS\WP\Validation\StringValidator;
 use RCS\WP\Validation\UrlValidator;
-use WSCL\Main\WsclMainOptions;
 use WSCL\Main\CcnBikes\CcnClient;
 use WSCL\Main\RaceResult\RaceResultClient;
-use Psr\Log\LoggerInterface;
-use RCS\WP\PluginOptionsInterface;
+use WSCL\Main\WsclMainOptions;
 
 class StagingOptionsTab extends AdminSettingsTab
 {
     private const TAB_NAME = "Staging Settings";
 
-    const CCN_OPTIONS_SECTION_SETTINGS_ID = 'ccnSettingsSection';
-    const CCN_OPTIONS_SECTION_SETTINGS_TITLE = 'CCN Settings';
-    const RR_OPTIONS_SECTION_SETTINGS_ID = 'rrSettingsSection';
-    const RR_OPTIONS_SECTION_SETTINGS_TITLE = 'RaceResult Settings';
-    const PDF_OPTIONS_SECTION_SETTINGS_ID = 'pdfSettingsSection';
-    const PDF_OPTIONS_SECTION_SETTINGS_TITLE = 'PDF Service Settings';
+    private const CCN_OPTIONS_SECTION_SETTINGS_ID = 'ccnSettingsSection';
+    private const CCN_OPTIONS_SECTION_SETTINGS_TITLE = 'CCN Settings';
+    private const RR_OPTIONS_SECTION_SETTINGS_ID = 'rrSettingsSection';
+    private const RR_OPTIONS_SECTION_SETTINGS_TITLE = 'RaceResult Settings';
+    private const PDF_OPTIONS_SECTION_SETTINGS_ID = 'pdfSettingsSection';
+    private const PDF_OPTIONS_SECTION_SETTINGS_TITLE = 'PDF Service Settings';
 
     /** @var array<string, string> */
-    private static $fieldNameMap = array (
+    private static $fieldNameMap = [
         WsclMainOptions::CCN_REST_API_URL_KEY => 'CCN Rest Api URL',
         WsclMainOptions::CCN_USERNAME_KEY => 'Username',
         WsclMainOptions::CCN_PASSWORD_KEY => 'Password',
+        WsclMainOptions::CCN_MFA_TOKEN_MSG_PATTERN_KEY => 'MFA Message Subject Pattern',
+        WsclMainOptions::CCN_REPORT_MSG_PATTERN_KEY => 'Report Message Subject Pattern',
         WsclMainOptions::PDF_SERVICE_URL_KEY => 'PDF Service URL',
         WsclMainOptions::RACE_RESULT_ACCOUNT_KEY => 'RaceResult Account Number',
         WsclMainOptions::RACE_RESULT_USERNAME_KEY => 'RaceResult Username',
         WsclMainOptions::RACE_RESULT_PASSWORD_KEY => 'RaceResult Password'
-    );
+    ];
 
-    public function __construct(PluginOptionsInterface $options, LoggerInterface $logger)
-    {
+    public function __construct(
+        WsclMainOptions $options,
+        LoggerInterface $logger
+    ) {
         parent::__construct(self::TAB_NAME, $options, $logger);
     }
 
@@ -46,9 +50,11 @@ class StagingOptionsTab extends AdminSettingsTab
         add_settings_section(
             self::CCN_OPTIONS_SECTION_SETTINGS_ID,
             self::CCN_OPTIONS_SECTION_SETTINGS_TITLE,
-            function () { print '<hr>'; },
+            function () {
+                print '<hr>';
+            },
             $pageSlug
-            );
+        );
 
         add_settings_field(
             WsclMainOptions::CCN_REST_API_URL_KEY,
@@ -56,18 +62,18 @@ class StagingOptionsTab extends AdminSettingsTab
             function () {
                 $this->renderUrlField(
                     WsclMainOptions::CCN_REST_API_URL_KEY,
-                    'The URL for the CCN server URL (e.g. https://ccnbikes.com/en/rest/v2/).',
-                    array (
-                        'size'      => 64,
+                    'The URL for the Uplifter server URL (e.g. https://upliftercycling.com/en/rest/v2/).',
+                    [
+                        'size' => 64,
                         'maxlength' => 64,
-                        'required'  => null
-                    )
+                        'required' => null
+                    ]
 
-                    );
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::CCN_USERNAME_KEY,
@@ -75,18 +81,18 @@ class StagingOptionsTab extends AdminSettingsTab
             function () {
                 $this->renderEmailField(
                     WsclMainOptions::CCN_USERNAME_KEY,
-                    'The username for CCN (e.g. info@washingtonleague.org).',
+                    'The username for Uplifter (e.g. wil@washingtonleague.org).',
                     false,
-                    array (
-                        'size'      => 40,
+                    [
+                        'size' => 40,
                         'maxlength' => 64,
-                        'required'  => null
-                    )
-                    );
+                        'required' => null
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::CCN_PASSWORD_KEY,
@@ -95,23 +101,61 @@ class StagingOptionsTab extends AdminSettingsTab
                 $this->renderPasswordField(
                     WsclMainOptions::CCN_PASSWORD_KEY,
                     'The password associated with the username.',
-                    array (
-                        'size'      => 40,
+                    [
+                        'size' => 40,
                         'maxlength' => 64,
-                        'required'  => null
-                    )
-                    );
+                        'required' => null
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
+
+        add_settings_field(
+            WsclMainOptions::CCN_MFA_TOKEN_MSG_PATTERN_KEY,
+            self::$fieldNameMap[WsclMainOptions::CCN_MFA_TOKEN_MSG_PATTERN_KEY],    // field Title
+            function () {
+                $this->renderTextField(
+                    WsclMainOptions::CCN_MFA_TOKEN_MSG_PATTERN_KEY,
+                    'A Regular Expression used to identify MFA messages in a mailbox.',
+                    [
+                        'size' => 64,
+                        'maxlength' => 64,
+                        'required' => null
+                    ]
+                );
+            },  // Callback
+            $pageSlug,  // Page
+                $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
+
+        add_settings_field(
+            WsclMainOptions::CCN_REPORT_MSG_PATTERN_KEY,
+            self::$fieldNameMap[WsclMainOptions::CCN_REPORT_MSG_PATTERN_KEY],    // field Title
+            function () {
+                $this->renderTextField(
+                    WsclMainOptions::CCN_REPORT_MSG_PATTERN_KEY,
+                    'A Regular Expression used to identify Report completion messages in a mailbox.',
+                    [
+                        'size' => 64,
+                        'maxlength' => 64,
+                        'required' => null
+                    ]
+                );
+            },  // Callback
+            $pageSlug,  // Page
+                $this::CCN_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_section(
             self::RR_OPTIONS_SECTION_SETTINGS_ID,
             self::RR_OPTIONS_SECTION_SETTINGS_TITLE,
-            function () { print '<hr>'; },
+            function () {
+                print '<hr>';
+            },
             $pageSlug
-            );
+        );
 
         add_settings_field(
             WsclMainOptions::RACE_RESULT_ACCOUNT_KEY,
@@ -120,13 +164,15 @@ class StagingOptionsTab extends AdminSettingsTab
                 $this->renderNumberField(
                     WsclMainOptions::RACE_RESULT_ACCOUNT_KEY,
                     'The RaceResult account number',
-                    array (
-                    )
-                    );
+                    [
+                        'size' => 15,
+                        'maxlength' => 6
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::RACE_RESULT_USERNAME_KEY,
@@ -135,15 +181,15 @@ class StagingOptionsTab extends AdminSettingsTab
                 $this->renderTextField(
                     WsclMainOptions::RACE_RESULT_USERNAME_KEY,
                     'The RaceResult username',
-                    array (
-                        'size'      => 40,
+                    [
+                        'size' => 40,
                         'maxlength' => 64
-                    )
-                    );
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_field(
             WsclMainOptions::RACE_RESULT_PASSWORD_KEY,
@@ -152,22 +198,24 @@ class StagingOptionsTab extends AdminSettingsTab
                 $this->renderPasswordField(
                     WsclMainOptions::RACE_RESULT_PASSWORD_KEY,
                     'The RaceResult password',
-                    array (
-                        'size'      => 40,
+                    [
+                        'size' => 40,
                         'maxlength' => 64
-                    )
-                    );
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::RR_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
 
         add_settings_section(
             self::PDF_OPTIONS_SECTION_SETTINGS_ID,
             self::PDF_OPTIONS_SECTION_SETTINGS_TITLE,
-            function () { print '<hr>'; },
+            function () {
+                print '<hr>';
+            },
             $pageSlug
-            );
+        );
 
         add_settings_field(
             WsclMainOptions::PDF_SERVICE_URL_KEY,
@@ -176,17 +224,16 @@ class StagingOptionsTab extends AdminSettingsTab
                 $this->renderUrlField(
                     WsclMainOptions::PDF_SERVICE_URL_KEY,
                     'The URL for the PDF service URL (e.g. https://pdfsvc.raincitysolutions.com/xml2pdf/).',
-                    array (
-                        'size'      => 64,
+                    [
+                        'size' => 64,
                         'maxlength' => 64,
-                        'required'  => null
-                    )
-
-                    );
+                        'required' => null
+                    ]
+                );
             },  // Callback
             $pageSlug,  // Page
-            $this::PDF_OPTIONS_SECTION_SETTINGS_ID  // Section
-            );
+                $this::PDF_OPTIONS_SECTION_SETTINGS_ID  // Section
+        );
     }
 
     /**
@@ -199,7 +246,7 @@ class StagingOptionsTab extends AdminSettingsTab
     {
         $result = $input;
 
-        if (!is_null($input)) {
+        if (null !== $input) {
             $this->logger->info('Sanitizing data: ', $input);
             foreach ($input as $key => $value) {
                 switch ($key) {
@@ -213,6 +260,11 @@ class StagingOptionsTab extends AdminSettingsTab
 
                     case WsclMainOptions::CCN_PASSWORD_KEY:
                         $this->validateStringValue($key, $value, $pageSlug, self::$fieldNameMap[$key], 'Invalid CCN password');
+                        break;
+
+                    case WsclMainOptions::CCN_MFA_TOKEN_MSG_PATTERN_KEY:
+                    case WsclMainOptions::CCN_REPORT_MSG_PATTERN_KEY:
+                        $this->validateRegexValue($key, $value, $pageSlug);
                         break;
 
                     case WsclMainOptions::PDF_SERVICE_URL_KEY:
@@ -251,7 +303,7 @@ class StagingOptionsTab extends AdminSettingsTab
     {
         $validator = new UrlValidator($pageSlug, $key, self::$fieldNameMap[$key]);
         if ($validator->isValid($value)) {
-            if (substr($value, strlen($value)-1) !== '/') {
+            if (substr($value, strlen($value) - 1) !== '/') {
                 $value .= '/';
             }
 
@@ -276,7 +328,7 @@ class StagingOptionsTab extends AdminSettingsTab
     {
         $validator = new UrlValidator($pageSlug, $key, self::$fieldNameMap[$key]);
         if ($validator->isValid($value)) {
-            if (substr($value, strlen($value)-1) !== '/') {
+            if (substr($value, strlen($value) - 1) !== '/') {
                 $value .= '/';
             }
 
@@ -295,6 +347,25 @@ class StagingOptionsTab extends AdminSettingsTab
         }
     }
 
+    private function validateRegexValue(string $key, string $value, string $pageSlug): void
+    {
+        $validator = new StringValidator($pageSlug, $key, self::$fieldNameMap[$key]);
+
+        if ($validator->isValid($value)) {
+            // Remove any leading or trailing slashes
+            $value = trim($value, '/');
+
+            // If preg_match doesn't return false, pattern is a valid regex
+            if (@preg_match('/' . $value . '/', '') !== false) {
+                $this->options->setValue($key, trim($value));
+            } else {
+                $validator->addError('Invalid RegEx pattern');
+            }
+        } else {
+            $validator->addError('Missing RegEx pattern');
+        }
+    }
+
     /**
      *
      * @param string $pageSlug
@@ -304,25 +375,27 @@ class StagingOptionsTab extends AdminSettingsTab
     {
         global $wp_settings_errors;
 
-        if (empty($wp_settings_errors) &&
+        if (
+            empty($wp_settings_errors) &&
             isset($input[WsclMainOptions::CCN_REST_API_URL_KEY]) &&
             isset($input[WsclMainOptions::CCN_USERNAME_KEY]) &&
             isset($input[WsclMainOptions::CCN_PASSWORD_KEY])
-            )
-        {
-            if (!CcnClient::areCredentialsValid(
-                $input[WsclMainOptions::CCN_REST_API_URL_KEY],
-                $input[WsclMainOptions::CCN_USERNAME_KEY],
-                $input[WsclMainOptions::CCN_PASSWORD_KEY]
+        ) {
+            if (
+                !\apply_filters(
+                    CcnClient::VALIDATE_CCN_CREDENTIALS,
+                    false,
+                    $input[WsclMainOptions::CCN_REST_API_URL_KEY],
+                    $input[WsclMainOptions::CCN_USERNAME_KEY],
+                    $input[WsclMainOptions::CCN_PASSWORD_KEY]
                 )
-                )
-            {
+            ) {
                 \add_settings_error(
                     $pageSlug,
                     WsclMainOptions::CCN_REST_API_URL_KEY,
                     'Unable to authenticate against the CCN server, bad username or password?',
                     'error'
-                    );
+                );
             }
         }
     }
@@ -336,26 +409,27 @@ class StagingOptionsTab extends AdminSettingsTab
     {
         global $wp_settings_errors;
 
-        if (empty($wp_settings_errors) &&
+        if (
+            empty($wp_settings_errors) &&
             isset($input[WsclMainOptions::RACE_RESULT_ACCOUNT_KEY]) &&
             isset($input[WsclMainOptions::RACE_RESULT_USERNAME_KEY]) &&
             isset($input[WsclMainOptions::RACE_RESULT_PASSWORD_KEY])
-            ) {
-                if (!RaceResultClient::isValidConfiguration(
+        ) {
+            if (
+                !RaceResultClient::isValidConfiguration(
                     $input[WsclMainOptions::RACE_RESULT_USERNAME_KEY],
                     $input[WsclMainOptions::RACE_RESULT_PASSWORD_KEY],
                     $this->logger
-                    ))
-                {
-                    \add_settings_error(
-                        $pageSlug,
-                        WsclMainOptions::RACE_RESULT_USERNAME_KEY,
-                        'Unable to authenticate against the RaceResult server, bad username or password?',
-                        'error'
-                        );
+                )
+            ) {
+                \add_settings_error(
+                    $pageSlug,
+                    WsclMainOptions::RACE_RESULT_USERNAME_KEY,
+                    'Unable to authenticate against the RaceResult server, bad username or password?',
+                    'error'
+                );
 
-                }
             }
+        }
     }
-
 }

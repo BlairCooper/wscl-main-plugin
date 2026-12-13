@@ -1,12 +1,12 @@
-<?php declare(strict_types = 1);
+<?php declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
 use JsonMapper\JsonMapperInterface;
 use Psr\Log\LoggerInterface;
 use RCS\WP\PluginInfoInterface;
 use RCS\WP\Rest\RestController;
-use WSCL\Main\Staging\StagingHelper;
 use WSCL\Main\Staging\Models\Event;
+use WSCL\Main\Staging\StagingHelper;
 use WSCL\Main\Staging\Types\WsclFactoryRegistry;
 use WSCL\Main\WsclMainOptionsInterface;
 
@@ -29,9 +29,8 @@ abstract class StagingRestController extends RestController
         string $apiRoute,
         protected WsclMainOptionsInterface $options,
         LoggerInterface $logger
-        )
-    {
-        parent::__construct($pluginInfo, $apiVersion, $apiRoute, WsclFactoryRegistry::withPhpClassesAdded(true), $logger);
+    ) {
+        parent::__construct($pluginInfo, $apiVersion, $apiRoute, $logger, WsclFactoryRegistry::withPhpClassesAdded(true));
     }
 
     /**
@@ -52,15 +51,16 @@ abstract class StagingRestController extends RestController
     {
         $nonceOk = (isset($_SERVER['HTTP_X_WP_NONCE']) && wp_verify_nonce($_SERVER['HTTP_X_WP_NONCE'])) || defined('DEV_ENV');
 
-        if (!$nonceOk &&
+        if (
+            !$nonceOk &&
             !current_user_can(StagingHelper::CAP_EXECUTE_API) &&
             !is_admin()
-            ) { // && !defined('DEV_ENV')) {
+        ) { // && !defined('DEV_ENV')) {
             return new \WP_Error(
                 self::ACCESS_DENIED,
                 'You do not have permission to access this API.',
                 array('status' => 401)
-                );
+            );
         }
 
         return true;

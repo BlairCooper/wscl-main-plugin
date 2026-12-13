@@ -1,20 +1,24 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\CcnBikes;
 
+use DateInterval;
 use GuzzleHttp\Client;
+use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\RequestOptions;
 use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\RequestOptions;
 use GuzzleHttp\UriTemplate\UriTemplate;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
 use RCS\Json\JsonClientTrait;
+use WSCL\Main\CachedCookieJar;
+use WSCL\Main\CcnBikes\Auth\Authenticator;
 use WSCL\Main\CcnBikes\Entity\Coupon;
 use WSCL\Main\CcnBikes\Entity\CouponAlt;
 use WSCL\Main\CcnBikes\Entity\CouponsResponse;
-use WSCL\Main\CcnBikes\Entity\IdentityAttributeTuple;
 use WSCL\Main\CcnBikes\Entity\IdentityAttributesResp;
+use WSCL\Main\CcnBikes\Entity\IdentityAttributeTuple;
 use WSCL\Main\CcnBikes\Entity\MemberDetails;
 use WSCL\Main\CcnBikes\Entity\MembershipListResponse;
 use WSCL\Main\CcnBikes\Entity\MembershipOrg;
@@ -28,15 +32,18 @@ use WSCL\Main\CcnBikes\Enums\MembershipStatusEnum;
 use WSCL\Main\CcnBikes\Enums\ReportStateEnum;
 use WSCL\Main\CcnBikes\Filter\CcnAuthenticateFilter;
 use WSCL\Main\CcnBikes\Json\CcnFactoryRegistry;
-use WSCL\Main\CachedCookieJar;
-use GuzzleHttp\Cookie\CookieJar;
 
 
 class CcnClient
 {
     use JsonClientTrait;
 
-//     private const USER_AGENT_PARTS = array (
+    public const CSRFTOKEN_COOKIE = 'csrftoken';
+    public const SESSION_COOKIE = 'sessionid';
+    public const CSRFTOKEN_HEADER = 'X-Csrftoken';
+
+
+    //     private const USER_AGENT_PARTS = array (
 //         'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
 //         'AppleWebKit/605.1.15 (KHTML, like Gecko)',
 //         'Chrome/140.0.7339.186',
@@ -45,119 +52,164 @@ class CcnClient
 
     private const CACHE_TTL = 600;
 
+    private CookieJar $cookieJar;
     private Client $client;
     private Client $downloadClient;
     private string $restHost;
 
+    public const VALIDATE_CCN_CREDENTIALS = 'wscl_validate_ccn_credentials';
+
     public function __construct(
         CcnBikesOptionsInterface $options,
+        private readonly Authenticator $authenticator,
         CacheInterface $cache,
         private LoggerInterface $logger
-        )
-    {
+    ) {
         $this->initJsonClientTrait($cache, self::CACHE_TTL, CcnFactoryRegistry::withPhpClassesAdded(true));
+
+        $this->cookieJar = new CachedCookieJar($cache, 'CcnClientCookies', new DateInterval('P7D'), true);
 
         $uri = new Uri($options->getCcnRestApiUrl());
         $this->restHost = sprintf('%s://%s', $uri->getScheme(), $uri->getHost());
 
         $logMiddleware =
             null;
-//             \GuzzleHttp\Middleware::log(
+        //             \GuzzleHttp\Middleware::log(
 //                 $this->logger,
 //                 new \GuzzleHttp\MessageFormatter(\GuzzleHttp\MessageFormatter::DEBUG),
 //                 'debug'
 //                 );
 
-        $this->client = self::getHttpClient(
+        $this->client = $this->getHttpClient(
             $options->getCcnRestApiUrl(),
             $options->getCcnUsername(),
             $options->getCcnPassword(),
             $cache,
-            $logMiddleware,
-            $logger
-            );
+            $logger,
+            $logMiddleware
+        );
+
+        //        $authenticator->authenticate($this->cookieJar);
 
         $downloadStack = HandlerStack::create();
-//         $downloadStack->push($logMiddleware);
+        //         $downloadStack->push($logMiddleware);
 
         /**
          * Create a seperate client for downloading files as they don't come
          * directory from ccnbikes.com.
          */
-        $this->downloadClient = new Client(array(
-            'handler' => $downloadStack,
-            RequestOptions::VERIFY => true,
-            RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::DECODE_CONTENT => 'gzip, deflate',
-            RequestOptions::HEADERS => array(
-//                'User-Agent' => sprintf('"%s"', join(' ', self::USER_AGENT_PARTS)),
-                )
-            )
+        $this->downloadClient = new Client(
+            [
+                'handler' => $downloadStack,
+                RequestOptions::VERIFY => true,
+                RequestOptions::HTTP_ERRORS => false,
+                RequestOptions::DECODE_CONTENT => 'gzip, deflate',
+                RequestOptions::HEADERS => [
+                    //                'User-Agent' => sprintf('"%s"', join(' ', self::USER_AGENT_PARTS)),
+                ]
+            ]
+        );
+
+        \add_filter(
+            self::VALIDATE_CCN_CREDENTIALS,
+            [$this, 'validateCcnCredentials'],
+            10,
+            4
         );
     }
 
-    private static function getHttpClient(
+    private function getHttpClient(
         string $url,
         string $username,
         string $password,
-        ?CacheInterface $cache = null,
-        ?callable $logMiddleware = null,
-        LoggerInterface $logger = null): Client
-    {
+        CacheInterface $cache,
+        LoggerInterface $logger,
+        ?callable $logMiddleware = null
+    ): Client {
+        /** @var  Uri */
         $uri = new Uri($url);
-        $cookieJar = is_null($cache) ? new CookieJar() : new CachedCookieJar($cache, 'CcnClientCookies');
 
         $stack = HandlerStack::create();
 
-        $restHost = sprintf('%s://%s', $uri->getScheme(), $uri->getHost());
-        $referer = sprintf('%s/management/tools/', $restHost);
+        $restHost = \sprintf('%s://%s', $uri->getScheme(), $uri->getHost());
 
-        $client = new Client(array(
+        /** @var array<string, mixed> */
+        $baseConfig = [
             'base_uri' => $uri,
-            'handler' => $stack,
             RequestOptions::VERIFY => true,
             RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::COOKIES => $cookieJar,
+            RequestOptions::COOKIES => $this->cookieJar,
             RequestOptions::DECODE_CONTENT => 'gzip, deflate',
-            RequestOptions::HEADERS => array(
-//                'User-Agent' => sprintf('"%s"', join(' ', self::USER_AGENT_PARTS)),
+            RequestOptions::HEADERS => [
+                //                'User-Agent' => sprintf('"%s"', join(' ', self::USER_AGENT_PARTS)),
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-                'Referer' => $referer
-            )
-        )
-            );
+                'Referer' => sprintf('%s/management/tools/', $restHost)
+            ]
+        ];
+
+        $client = new Client(
+            [
+                ...$baseConfig,
+                'handler' => $stack,
+            ]
+        );
+
+        // $authClient = new Client(
+        //     [
+        //         ...$baseConfig,
+        //         'handler' => Utils::chooseHandler(),
+        //     ]
+        // );
 
         $stack->push(
             new CcnAuthenticateFilter(
-                $client,
-                $cookieJar,
-                $username,
-                $password,
-                $logger
-                )
-            );
+                $this->authenticator,
+                $this->cookieJar
+            )
+        );
 
-        if (!is_null($logMiddleware)) {
+        // $stack->push(
+        //     new CcnAuthenticateFilter(
+        //         $authClient,
+        //         $cookieJar,
+        //         $this->imapFactory,
+        //         $username,
+        //         $password,
+        //         $logger
+        //     )
+        // );
+
+        if (null !== $logMiddleware) {
             $stack->push($logMiddleware);
         }
 
         return $client;
     }
 
-    public static function areCredentialsValid(string $url, string $username, string $password): bool
+    /**
+     * Summary of validateCcnCredentials
+     * 
+     * @param bool $credentialsValid
+     * @param string $url
+     * @param string $username
+     * @param string $password
+     *
+     * @return bool Returns true if the credentials are valid, othewise returns false.
+     */
+    public function validateCcnCredentials(bool $credentialsValid, string $url, string $username, string $password): bool
     {
-        $result = false;
+        $credentialsValid = false;
 
-        $client = self::getHttpClient($url, $username, $password);
+        $client = $this->getHttpClient($url, $username, $password, $this->cache, $this->logger);
 
         $resp = $client->get('membership-organizations/accessible_list/?page=1');
 
         if ($resp->getStatusCode() == 200) {
-            $result = true;
+            $credentialsValid = true;
         }
 
-        return $result;
+        return $credentialsValid;
     }
 
     /**
@@ -182,7 +234,7 @@ class CcnClient
                         'viewable_to_identity_type' => 'HUMAN'
                     ]
                 ]
-                );
+            );
 
             if ($resp->getStatusCode() == 200) {
                 /** @var IdentityAttributesResp */
@@ -190,15 +242,15 @@ class CcnClient
                     (string) $resp->getBody(),
                     new IdentityAttributesResp(),
                     $cacheKey
-                    );
+                );
             } else {
                 $this->logger->error(
                     'Error getting Identity Attributes: {code}/{msg}',
-                    array (
+                    [
                         'code' => $resp->getStatusCode(),
                         'msg' => $resp->getReasonPhrase()
-                        )
-                    );
+                    ]
+                );
             }
         }
 
@@ -217,10 +269,10 @@ class CcnClient
 
         $resp = $this->client->put(
             UriTemplate::expand('identities/{identity}/attribute_values/', array('identity' => $identity)),
-            array (
-                RequestOptions::JSON => array ('attribute_values' => $attributes)
-            )
-            );
+            [
+                RequestOptions::JSON => ['attribute_values' => $attributes]
+            ]
+        );
 
         if ($resp->getStatusCode() == 200) {
             $result = true;
@@ -248,8 +300,8 @@ class CcnClient
                 'membership-organizations/accessible_list/',
                 array(
                     RequestOptions::QUERY => array('page' => $pageNum)
-                    )
-                );
+                )
+            );
 
             if ($resp->getStatusCode() == 200) {
                 /** @var MembershipOrgResp */
@@ -257,7 +309,7 @@ class CcnClient
                     (string) $resp->getBody(),
                     new MembershipOrgResp(),
                     $cacheKey
-                    );
+                );
             }
         }
 
@@ -297,7 +349,7 @@ class CcnClient
         if (!isset($result)) {
             $resp = $this->client->get(
                 UriTemplate::expand('membership-organizations/config/{orgId}', array('orgId' => $orgId)),
-                );
+            );
 
             if ($resp->getStatusCode() == 200) {
                 /** @var MembershipOrgConfig */
@@ -305,7 +357,7 @@ class CcnClient
                     (string) $resp->getBody(),
                     new MembershipOrgConfig(),
                     $cacheKey
-                    );
+                );
             }
         }
 
@@ -320,7 +372,7 @@ class CcnClient
         if (!isset($result)) {
             $resp = $this->client->get(
                 UriTemplate::expand('listing_app/association-listings/{slug}/', array('slug' => $slug)),
-                );
+            );
 
             if ($resp->getStatusCode() == 200) {
                 /** @var MembershipOrgResp */
@@ -328,7 +380,7 @@ class CcnClient
                     (string) $resp->getBody(),
                     new MembershipOrgListing(),
                     $cacheKey
-                    );
+                );
             }
         }
 
@@ -341,22 +393,22 @@ class CcnClient
 
         $resp = $this->client->get(
             'report/report/report_dashboard_data/',
-            array (
-                RequestOptions::QUERY => array (
+            array(
+                RequestOptions::QUERY => array(
                     'access_level' => 'view',
                     'object_id' => $orgId,
                     'object_type' => 'morganization',
                     'standalone' => 1
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var MembershipOrgReportData */
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new MembershipOrgReportData()
-                );
+            );
         }
 
         return $result;
@@ -381,7 +433,7 @@ class CcnClient
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new ReportStartResponse()
-                );
+            );
         }
 
         return $result;
@@ -406,15 +458,15 @@ class CcnClient
         $state = ReportStateEnum::STARTED;
 
         $resp = $this->client->get(
-            UriTemplate::expand('task_app/tasks/{uuid}/', array ('uuid' => $taskUUID))
-            );
+            UriTemplate::expand('task_app/tasks/{uuid}/', array('uuid' => $taskUUID))
+        );
 
         if (200 == $resp->getStatusCode()) {
             /** @var ReportStatusResponse */
             $statusObj = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new ReportStatusResponse()
-                );
+            );
 
             $state = $statusObj->state;
         }
@@ -431,22 +483,22 @@ class CcnClient
 
         $resp = $this->downloadClient->get(
             $url,
-            array (
+            array(
                 RequestOptions::SINK => $tmpFile
-                )
-            );
+            )
+        );
 
         if (200 == $resp->getStatusCode()) {
             $result = $tmpFile;
         } else {
             $this->logger->error(
                 'Error downloading file from {url}: {code}/{msg}',
-                array (
+                array(
                     'url' => $url,
                     'code' => $resp->getStatusCode(),
                     'msg' => $resp->getReasonPhrase()
                 )
-                );
+            );
             unlink($tmpFile);
         }
 
@@ -473,20 +525,20 @@ class CcnClient
         $resp = $this->client->get(
             'membership_app/identity-memberships/accessible_list/',
             array(
-                RequestOptions::QUERY => array (
+                RequestOptions::QUERY => array(
                     'membership_organization_ids' => $orgId,
                     'membership_status' => join(',', $statusStrs),
                     'page' => $pageNum
                 )
             )
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var MembershipListResponse */
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new MembershipListResponse()
-                );
+            );
         }
 
         return $result;
@@ -497,15 +549,15 @@ class CcnClient
         $result = null;
 
         $resp = $this->client->get(
-            UriTemplate::expand('membership_app/identity-memberships/{memberId}/', array ('memberId' => $memberId))
-            );
+            UriTemplate::expand('membership_app/identity-memberships/{memberId}/', array('memberId' => $memberId))
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var MemberDetails */
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new MemberDetails()
-                );
+            );
         }
 
         return $result;
@@ -532,7 +584,7 @@ class CcnClient
                     (string) $resp->getBody(),
                     new CouponsResponse(),
                     $cacheKey
-                    );
+                );
             }
         }
 
@@ -544,15 +596,15 @@ class CcnClient
         $result = null;
 
         $resp = $this->client->get(
-            UriTemplate::expand('coupons/{couponId}/', array ('couponId' => $id))
-            );
+            UriTemplate::expand('coupons/{couponId}/', array('couponId' => $id))
+        );
 
         if ($resp->getStatusCode() == 200) {
             /** @var Coupon */
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new Coupon()
-                );
+            );
         }
 
         return $result;
@@ -572,7 +624,7 @@ class CcnClient
                         'page_size' => 1000
                     )
                 )
-                );
+            );
 
             if ($resp->getStatusCode() == 200) {
                 /** @var CouponsResponse */
@@ -580,7 +632,7 @@ class CcnClient
                     (string) $resp->getBody(),
                     new CouponsResponse(),
                     $cacheKey
-                    );
+                );
             }
         }
 
@@ -596,22 +648,22 @@ class CcnClient
             [
                 RequestOptions::JSON => $coupon
             ]
-            );
+        );
 
         if ($resp->getStatusCode() == 201) {
             /** @var CouponAlt */
             $result = $this->processJsonResponse(
                 (string) $resp->getBody(),
                 new CouponAlt()
-                );
+            );
         } else {
             $this->logger->error(
                 'Error creating coupon: {code}/{msg}',
-                array (
+                array(
                     'code' => $resp->getStatusCode(),
                     'msg' => $resp->getReasonPhrase()
                 )
-                );
+            );
         }
 
         return $result;
@@ -622,22 +674,22 @@ class CcnClient
         $result = false;
 
         $resp = $this->client->put(
-            UriTemplate::expand('coupons/{couponId}/', array ('couponId' => $coupon->getId())),
+            UriTemplate::expand('coupons/{couponId}/', array('couponId' => $coupon->getId())),
             [
                 RequestOptions::JSON => $coupon
             ]
-            );
+        );
 
         if ($resp->getStatusCode() == 200) {
             $result = true;
         } else {
             $this->logger->error(
                 'Error updating coupon: {code}/{msg}',
-                array (
+                array(
                     'code' => $resp->getStatusCode(),
                     'msg' => $resp->getReasonPhrase()
                 )
-                );
+            );
         }
 
         return $result;

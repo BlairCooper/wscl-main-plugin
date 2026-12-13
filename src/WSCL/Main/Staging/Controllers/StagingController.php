@@ -1,15 +1,15 @@
 <?php
-declare(strict_types = 1);
+declare(strict_types=1);
 namespace WSCL\Main\Staging\Controllers;
 
-use RCS\Logging\InMemoryLogger;
-use WSCL\Main\Staging\StagingApp;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
-use RCS\WP\PluginInfoInterface;
-use WSCL\Main\WsclMainOptionsInterface;
+use RCS\Logging\InMemoryLogger;
 use RCS\WP\BgProcess\BgProcessInterface;
+use RCS\WP\PluginInfoInterface;
 use WSCL\Main\RaceResult\RaceResultClient;
+use WSCL\Main\Staging\StagingApp;
+use WSCL\Main\WsclMainOptionsInterface;
 
 class StagingController extends StagingRestController
 {
@@ -27,21 +27,11 @@ class StagingController extends StagingRestController
         private RaceResultClient $rrClient,
         private BgProcessInterface $bgProcess,
         LoggerInterface $logger
-        )
-    {
+    ) {
         parent::__construct($pluginInfo, $apiVersion, $apiRoute, $options, $logger);
-    }
 
-    /**
-     * {@inheritDoc}
-     * @see \RCS\WP\Rest\RestController::initializeInstance()
-     */
-    protected function initializeInstance(): void
-    {
-        parent::initializeInstance();
-
-        $this->addEndpoint(self::STAGING_ROUTE, $this, 'runStaging', 'POST');
-        $this->addEndpoint(self::REPORTS_ROUTE, $this, 'fetchStagingResults', 'GET');
+        $this->addEndpoint(self::STAGING_ROUTE, [$this, 'runStaging'], 'POST');
+        $this->addEndpoint(self::REPORTS_ROUTE, [$this, 'fetchStagingResults'], 'GET');
     }
 
     public function getItemRoute(): string
@@ -73,7 +63,7 @@ class StagingController extends StagingRestController
             $outputFiles = $stagingApp->generateStaging(
                 $this->fetchEvent(intval($request->get_param(self::PARAM_EVENT_ID))),
                 $files[self::PARAM_REGISTRATION_FILE]['tmp_name']
-                );
+            );
 
             $hasErrors =
                 $logger->hasRecords(LogLevel::ALERT) ||
@@ -81,7 +71,7 @@ class StagingController extends StagingRestController
                 $logger->hasRecords(LogLevel::EMERGENCY) ||
                 $logger->hasRecords(LogLevel::ERROR) ||
                 $logger->hasRecords(LogLevel::WARNING)
-                ;
+            ;
 
             if ($hasErrors) {
                 throw new \DomainException('Errors processing staging.', 400);
@@ -90,7 +80,7 @@ class StagingController extends StagingRestController
                     'links' => $outputFiles,
                     'status' => 200,
                     'logMsgs' => $logger->getLogMsgs()
-                    ]);
+                ]);
             }
 
             // Dispatch any background tasks that were added
@@ -100,14 +90,14 @@ class StagingController extends StagingRestController
             $result = new \WP_Error(
                 self::DATA_ERROR,
                 'Invalid data: ' . $de->getMessage(),
-                array ('status' => $de->getCode(), 'logMsgs' => $logger->getLogMsgs())
-                );
+                array('status' => $de->getCode(), 'logMsgs' => $logger->getLogMsgs())
+            );
         } catch (\InvalidArgumentException $iae) {
             $result = new \WP_Error(
                 self::PARAMETER_ERROR,
                 'Invalid argument: ' . $iae->getMessage(),
-                array ('status' => $iae->getCode(), 'logMsgs' => $logger->getLogMsgs())
-                );
+                array('status' => $iae->getCode(), 'logMsgs' => $logger->getLogMsgs())
+            );
         }
 
         return \rest_ensure_response($result);
@@ -135,7 +125,7 @@ class StagingController extends StagingRestController
 
             $outputFiles = $stagingApp->getStagingLinks(
                 $this->fetchEvent(intval($eventId)),
-                );
+            );
 
             $logMsgs = $logger->getLogMsgs();
 
@@ -152,14 +142,14 @@ class StagingController extends StagingRestController
             $result = new \WP_Error(
                 self::DATA_ERROR,
                 'Invalid data: ' . $de->getMessage(),
-                array ('status' => $de->getCode(), 'logMsgs' => $logger->getLogMsgs())
-                );
+                array('status' => $de->getCode(), 'logMsgs' => $logger->getLogMsgs())
+            );
         } catch (\InvalidArgumentException $iae) {
             $result = new \WP_Error(
                 self::PARAMETER_ERROR,
                 'Invalid argument: ' . $iae->getMessage(),
-                array ('status' => $iae->getCode(), 'logMsgs' => $logger->getLogMsgs())
-                );
+                array('status' => $iae->getCode(), 'logMsgs' => $logger->getLogMsgs())
+            );
         }
 
         return \rest_ensure_response($result);
@@ -194,16 +184,17 @@ class StagingController extends StagingRestController
 
         $missingFiles = array_diff(
             array(
-                self::PARAM_REGISTRATION_FILE),
+                self::PARAM_REGISTRATION_FILE
+            ),
             array_keys($files)
-            );
+        );
         if (!empty($missingFiles)) {
             throw new \InvalidArgumentException('Missing input files: ' . implode(', ', $missingFiles));
         }
 
         foreach ($files as $file) {
             if ('text/csv' <=> $file['type']) {
-                throw new \InvalidArgumentException('File must be in CSV format: '. $file['name']);
+                throw new \InvalidArgumentException('File must be in CSV format: ' . $file['name']);
             }
         }
     }
