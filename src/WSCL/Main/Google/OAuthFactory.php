@@ -20,7 +20,6 @@ class OAuthFactory
      * @param LoggerInterface $logger
      */
     public function __construct(
-        PluginInfoInterface $pluginInfo,
         string $jsonCfgFile,
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger
