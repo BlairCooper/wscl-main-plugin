@@ -10,7 +10,7 @@ use RCS\WP\WordPressPlugin;
  * @wordpress-plugin
  * Plugin Name:         WSCL Main site Customizations
  * Description:         Plugin to support customizations for the washingtonleague.org website.
- * Version:             2.0.37
+ * Version:             2.0.38
  * Requires at least:   6.8.0
  * Requires PHP:        8.2
  * Author:              Blair Cooper
