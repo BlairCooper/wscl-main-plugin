@@ -60,48 +60,52 @@ class ImapConnection
             // Re-select INBOX to refresh message state
             $currInfo = $this->inbox->select();
 
-            // Fetch only messages newer than our baseline UID
-            $messages = $this->inbox
-                ->query()
-                ->unseen()
-                ->get()
-                ->sortByDesc(fn($message) => $message->getDate());
+            if ($currInfo['uidnext'] > $this->inboxInfo['uidnext']) {
+                // Fetch only messages newer than our baseline UID
+                $messages = $this->inbox
+                    ->query()
+                    ->unseen()
+                    ->get()
+                    ->sortByDesc(fn($message) => $message->getDate());
 
-            $this->logger->debug('Found {cnt} unread messages in the mailbox', ['cnt' => $messages->count()]);
+                $this->logger->debug('Found {cnt} unread messages in the mailbox', ['cnt' => $messages->count()]);
 
-            /**
-             * Loop through all the unseen message to ensure we remove any
-             * existing report or MFA messages by the time we're done.
-             */
-            foreach ($messages as $message) {
-                $subject = $message->getSubject()->toString();
+                /**
+                 * Loop through all the unseen message to ensure we remove any
+                 * existing report or MFA messages by the time we're done.
+                 */
+                foreach ($messages as $message) {
+                    $subject = $message->getSubject()->toString();
 
-                // If its a report complete notification, delete it
-                if (preg_match("/{$this->rptSubjectPattern}/", $subject)) {
-                    $message->delete();
-                } else {
-                    // Check if its an MFA message
-                    if (preg_match("/{$this->mfaSubjectPattern}/", $subject)) {
-                        if (
-                            // Check if message is new since we connected to the mailbox
-                            $message->getUid() >= $this->inboxInfo['uidnext'] &&
-                            // And we haven't found a token yet
-                            '' == $mfaToken
-                        ) {
-                            $body = strip_tags($message->getTextBody() ?: $message->getHtmlBody());
-                            $matches = [];
-
-                            // Extract a  6-digit code
-                            if (preg_match('/\b(\d{6})\b/', $body, $matches)) {
-                                $mfaToken = $matches[1];
-
-                                $this->logger->debug('Found {token} in the mailbox', ['token' => $mfaToken]);
-                            }
-                        }
-
+                    // If its a report complete notification, delete it
+                    if (preg_match("/{$this->rptSubjectPattern}/", $subject)) {
                         $message->delete();
+                    } else {
+                        // Check if its an MFA message
+                        if (preg_match("/{$this->mfaSubjectPattern}/", $subject)) {
+                            if (
+                                // Check if message is new since we connected to the mailbox
+                                $message->getUid() >= $this->inboxInfo['uidnext'] &&
+                                // And we haven't found a token yet
+                                '' == $mfaToken
+                            ) {
+                                $body = strip_tags($message->getTextBody() ?: $message->getHtmlBody());
+                                $matches = [];
+
+                                // Extract a  6-digit code
+                                if (preg_match('/\b(\d{6})\b/', $body, $matches)) {
+                                    $mfaToken = $matches[1];
+
+                                    $this->logger->debug('Found {token} in the mailbox', ['token' => $mfaToken]);
+                                }
+                            }
+
+                            $message->delete();
+                        }
                     }
                 }
+            } else {
+                $this->logger->debug('No new messages yet');
             }
 
             if ('' == $mfaToken) {
