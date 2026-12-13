@@ -53,7 +53,7 @@ class CachedCookieJar extends CookieJar
 
         /** @var SetCookie $cookie */
         foreach ($this as $cookie) {
-            if (CookieJar::shouldPersist($cookie, $this->storeSessionCookies)) {
+            if (CookieJar::shouldPersist($cookie, $this->storeSessionCookies) || !$cookie->isExpired()) {
                 $cookies[] = $cookie->toArray();
             }
         }
