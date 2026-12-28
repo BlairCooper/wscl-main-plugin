@@ -59,7 +59,7 @@ class Authenticator
     {
         $result = false;
 
-        $lock = $this->lockFactory->createLock(CcnClient::CSRFTOKEN_COOKIE, 60.0);
+        $lock = $this->lockFactory->createLock(CcnClient::CSRFTOKEN_COOKIE, 120.0);
 
         try {
             $this->logger->debug('Attempting to aquired lock');
@@ -190,6 +190,16 @@ class Authenticator
         return $result;
     }
 
+    /**
+     *
+     * @param RequestInterface $orgReq
+     * @param Client $client
+     * @param CookieJar $cookieJar
+     *
+     * @throws UplifterAuthenticationException
+     *
+     * @return bool
+     */
     private function doMfaLogin(RequestInterface $orgReq, Client $client, CookieJar $cookieJar): bool
     {
         $result = false;
@@ -222,7 +232,12 @@ class Authenticator
 
             $imapConn->disconnect();
         } catch (\Exception $e) {
-            throw new UplifterAuthenticationException('Unable to establish IMAP connection', 0, $e);
+            if (!$e instanceof UplifterAuthenticationException) {
+                $this->logger->error('Exception in doMfaLogin: {msg}', ['msg' => $e->getMessage()]);
+                throw new UplifterAuthenticationException('Unable to perform MFA login', 0, $e);
+            } else {
+                throw $e;
+            }
         }
 
         return $result;
