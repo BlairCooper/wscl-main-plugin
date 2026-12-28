@@ -60,6 +60,8 @@ use WSCL\Main\Staging\Controllers\NameMapController;
 use WSCL\Main\Staging\Controllers\RaceController;
 use WSCL\Main\Staging\Controllers\RaceResultController;
 use WSCL\Main\Staging\Controllers\StagingController;
+use WSCL\Main\Staging\RegistrationLoader;
+use WSCL\Main\Staging\StagingApp;
 use WSCL\Main\Staging\StagingOptionsTab;
 use WSCL\Main\Usac\UsacClient;
 
@@ -88,7 +90,6 @@ class ServiceConfig
 
             ScholarshipsHelper::class => \DI\autowire(),
 
-            BgProcessInterface::class => \DI\autowire(BgProcess::class),
             MailerLiteBgProcess::class => \DI\autowire(),
             CcnBikesBgProcess::class => \DI\autowire(),
 
@@ -185,6 +186,8 @@ class ServiceConfig
 
             SgSecurityHelper::class => \DI\autowire(),
 
+            StagingApp::class => \DI\autowire()
+                ->constructorParameter('bgProcess', \DI\get(CcnBikesBgProcess::class)),
         ];
     }
 }
